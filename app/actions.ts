@@ -96,6 +96,12 @@ export async function deleteArtist(artistId: string) {
   revalidatePath("/");
 }
 
+export async function archiveArtist(artistId: string) {
+  await prisma.artist.update({ where: { id: artistId }, data: { status: "ARCHIVED" } });
+  revalidatePath("/artists");
+  revalidatePath("/");
+}
+
 // ---------- Child records ----------
 
 export async function addNote(artistId: string, text: string, source?: string) {
