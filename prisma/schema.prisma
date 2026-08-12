@@ -27,9 +27,11 @@ model Artist {
   pcLine            String?
   youtubeProvidedBy String?
   source            String?        // where lead came from: MANUAL / CSV / SPOTIFY / TIKTOK / IG
-  lastMetricAt      DateTime?
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  lastMetricAt         DateTime?
+  lastSpotifyRefreshAt DateTime?
+  spotifyPopularity    Int?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   links     ArtistLink[]
   contacts  Contact[]
