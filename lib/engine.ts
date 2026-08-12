@@ -6,6 +6,7 @@ import { prisma } from "./prisma";
 import { startOfUtcDay, addDays } from "./date";
 import { computeScore, PlatformMetrics, TrackDelta } from "./scoring";
 import { recommendedActionForScore, PRIORITY_CHART_MIN } from "./constants";
+import { detectBreakout } from "./anomaly";
 
 function toMetrics(row: {
   followers: number | null;
@@ -148,6 +149,20 @@ export async function recalcArtist(artistId: string, day = startOfUtcDay()): Pro
       },
     });
     alertsCreated.push("FIRST_TIME_RISING");
+  }
+
+  // Breakout anomaly: platform-level growth that may not be fully reflected in the headline score yet.
+  const anomaly = await detectBreakout(artistId, day);
+  if (anomaly.isAnomaly) {
+    await prisma.alert.create({
+      data: {
+        artistId,
+        type: "BREAKOUT_CANDIDATE",
+        title: `Breakout Candidate ${artist.name}`,
+        message: `Anomaly score ${anomaly.score}/100 — ${anomaly.reasons.join("; ")}.`,
+      },
+    });
+    alertsCreated.push("BREAKOUT_CANDIDATE");
   }
 
   return { artistId, name: artist.name, totalScore: result.totalScore, prevScore, alertsCreated };
