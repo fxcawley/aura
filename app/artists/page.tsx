@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ARTIST_STATUS } from "@/lib/constants";
 import { ScoreBadge, StatusBadge, UnsignedBadge } from "@/components/badges";
 import { formatDate } from "@/lib/date";
+import { archiveArtist } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function ArtistsPage({
     where: {
       AND: [
         q ? { name: { contains: q } } : {},
-        status ? { status } : {},
+        status ? { status } : { status: { not: "ARCHIVED" } },
         genre ? { genre: { contains: genre } } : {},
         minScore != null && !Number.isNaN(minScore) ? { priorityScore: { gte: minScore } } : {},
       ],
@@ -33,7 +34,12 @@ export default async function ArtistsPage({
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Artist Database</h1>
-        <Link href="/artists/new" className="btn-primary">Add Artist</Link>
+        <div className="flex items-center gap-2">
+          <a href="/api/export/csv" download className="btn-ghost">
+            Export CSV
+          </a>
+          <Link href="/artists/new" className="btn-primary">Add Artist</Link>
+        </div>
       </div>
 
       <form className="card p-4 grid sm:grid-cols-4 gap-3" method="get">
@@ -63,11 +69,12 @@ export default async function ArtistsPage({
               <th className="px-3">Score</th>
               <th className="px-3">Added</th>
               <th className="px-3">Updated</th>
+              <th className="px-3"></th>
             </tr>
           </thead>
           <tbody>
             {artists.length === 0 && (
-              <tr><td colSpan={8} className="text-center text-zinc-500 py-10">No artists match.</td></tr>
+              <tr><td colSpan={9} className="text-center text-zinc-500 py-10">No artists match.</td></tr>
             )}
             {artists.map((a) => (
               <tr key={a.id} className="border-t border-edge hover:bg-edge/40">
@@ -81,6 +88,15 @@ export default async function ArtistsPage({
                 <td className="px-3 text-center font-semibold">{a.priorityScore}</td>
                 <td className="px-3 text-center text-zinc-500 text-xs">{formatDate(a.createdAt)}</td>
                 <td className="px-3 text-center text-zinc-500 text-xs">{formatDate(a.updatedAt)}</td>
+                <td className="px-3 text-center">
+                  {a.status !== "ARCHIVED" && (
+                    <form action={archiveArtist.bind(null, a.id)}>
+                      <button className="text-xs text-zinc-500 hover:text-rose-400" type="submit">
+                        Archive
+                      </button>
+                    </form>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
