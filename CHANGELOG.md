@@ -12,6 +12,51 @@ How to read a version number like `0.2.0`:
 
 ---
 
+## [0.3.0] - 2026-08-12 — Architecture reset, and a broken build fixed
+
+### Fixed
+- **The repo did not build.** A merge conflict had been committed into
+  `prisma/schema.prisma` (duplicate `createdAt`/`updatedAt` fields plus literal
+  `<<<<<<<` markers), so `prisma validate` failed with 7 errors and
+  `prisma generate` failed on every clean clone. Resolved to the union of both
+  branches. `AGENTS.md` documents how to catch this class of bug.
+
+### Added
+- **`PLAN.md`** — the authoritative build plan for the encrypted beta: decision
+  log, data model, 12-week milestones with binding exit gates, verification tasks,
+  and a legal/risk register. This is now the single source of truth for what to
+  build. All other roadmaps and TODO lists were removed.
+
+### Changed
+- `ARCHITECTURE.md` rewritten to describe the target system and to mark explicitly
+  what is **not built yet** — including a current-vs-target table.
+- `README.md` cut down to setup, commands, and an honest current-state section.
+  Its TODO checklists were deleted in favour of `PLAN.md`.
+- Research CSVs moved from `reports/` to `archive/research-2026-08/` to signal that
+  they are one-shot artifacts, not live data. Script output paths updated.
+
+### Removed
+- `RESEARCH_BRIEF.md` and `AURA DOCS INIT.txt` — superseded by `PLAN.md`; their
+  open questions and product theses were folded into it. Recover via
+  `git show 62c714f:<file>` if needed.
+
+### Findings from auditing the Spotify work (details in `PLAN.md`)
+- Playlist → deduplicated artist collection **works** (627 playlists, ~6,800
+  artists), but the embed page returns a truncated tracklist (~82 tracks) and
+  artists are keyed by display name with no Spotify IDs.
+- Copyright (`©`/`℗`) extraction **works** and is ~99.99% reliable.
+- Signed/unsigned classification is **weaker than believed**: 62% of artists land
+  in `REVIEW`, and 932 of 954 "unsigned" verdicts come from a single rule ("artist
+  name appears in the copyright line") that passes management companies through.
+  The rules themselves live in an unversioned Google Doc.
+- **There is no daily stream count.** Spotify exposes a lifetime cumulative
+  `playcount`; velocity must be derived by differencing our own daily snapshots.
+  No code did that, the cache never expired, and `observed_at` was stamped at write
+  time rather than fetch time — so the existing CSVs cannot support day-over-day
+  math. `DiscoveryTrackSnapshot` had zero writers.
+
+---
+
 ## [0.2.0] - 2026-07-05 — Real Spotify data
 
 ### Added

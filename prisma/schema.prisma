@@ -11,34 +11,27 @@ datasource db {
 }
 
 model Artist {
-  id                String    @id @default(cuid())
-  name              String
-  location          String?
-  genre             String?
-  status            String    @default("NEW_LEAD") // ArtistStatus
-  unsignedStatus    String    @default("UNKNOWN") // UnsignedStatus
-  priorityScore     Int       @default(0)
-  artistConfidence  Int       @default(0)
-  summary           String?
-  recommendedAction String?
-  profileImageUrl   String?
+  id                   String    @id @default(cuid())
+  name                 String
+  location             String?
+  genre                String?
+  status               String    @default("NEW_LEAD") // ArtistStatus
+  unsignedStatus       String    @default("UNKNOWN") // UnsignedStatus
+  priorityScore        Int       @default(0)
+  artistConfidence     Int       @default(0)
+  summary              String?
+  recommendedAction    String?
+  profileImageUrl      String?
   // unsigned evidence (manual for V1)
-  labelEvidence     String?
-  pcLine            String?
-  youtubeProvidedBy String?
-<<<<<<< HEAD
-  source            String? // where lead came from: MANUAL / CSV / SPOTIFY / TIKTOK / IG
-  lastMetricAt      DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-=======
-  source            String?        // where lead came from: MANUAL / CSV / SPOTIFY / TIKTOK / IG
+  labelEvidence        String?
+  pcLine               String?
+  youtubeProvidedBy    String?
+  source               String? // where lead came from: MANUAL / CSV / SPOTIFY / TIKTOK / IG
   lastMetricAt         DateTime?
   lastSpotifyRefreshAt DateTime?
   spotifyPopularity    Int?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
->>>>>>> a299e89 (Add Spotify popularity, last refresh, and priority-chart explanation to the profile.)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   links    ArtistLink[]
   contacts Contact[]

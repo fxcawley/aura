@@ -13,7 +13,9 @@ const PLAYLIST_DOC =
   "https://docs.google.com/document/d/1EnzaxywZfcK8-uvaUhpg5uyWwEtvSnTK_PdALdOB5ic/edit";
 const EXCLUSION_DOC =
   "https://docs.google.com/document/d/1-jGlptMyIz82F9WhGsVgyjD_tNWPpCWVYw6TBmgd3Vw/edit";
-const OUTPUT = resolve(process.argv[2] ?? "reports/spotify-artist-classifications.csv");
+const OUTPUT = resolve(
+  process.argv[2] ?? "archive/research-2026-08/spotify-artist-classifications.csv"
+);
 const EVIDENCE_OUTPUT = OUTPUT.replace(/\.csv$/i, "-evidence.csv");
 const CACHE = OUTPUT.replace(/\.csv$/i, "-cache.json");
 const CONCURRENCY = Math.max(1, Number(process.env.SPOTIFY_RESEARCH_CONCURRENCY ?? 8));

@@ -4,9 +4,9 @@ import { pathToFileURL } from "node:url";
 import { parseSpotifyTrackPage, SpotifyTrackPageData } from "../lib/discovery/spotifyTrackPage";
 import type { SpotifyPlaylistSnapshot } from "../lib/discovery/spotifyEmbed";
 
-const CLASSIFICATIONS = resolve("reports/spotify-artist-classifications.csv");
-const CACHE = resolve("reports/spotify-artist-classifications-cache.json");
-const OUTPUT = resolve(process.argv[2] ?? "reports/spotify-track-streams.csv");
+const CLASSIFICATIONS = resolve("archive/research-2026-08/spotify-artist-classifications.csv");
+const CACHE = resolve("archive/research-2026-08/spotify-artist-classifications-cache.json");
+const OUTPUT = resolve(process.argv[2] ?? "archive/research-2026-08/spotify-track-streams.csv");
 const CONCURRENCY = Math.max(1, Number(process.env.SPOTIFY_STREAM_CONCURRENCY ?? 1));
 
 type Status = "LIKELY_SIGNED" | "LIKELY_UNSIGNED" | "REVIEW";

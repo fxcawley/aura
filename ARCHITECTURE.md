@@ -1,213 +1,234 @@
-# Aura A&R Research Tool — System Architecture
+# Aura — System Architecture
 
-This doc is a working draft. It captures how the pieces fit together today and
-where we expect to take them as the data situation (Spotify/TikTok/IG scraping)
-sorts itself out.
+**Read `PLAN.md` first.** It holds the build plan, the decision log, and the
+milestone gates. This document describes *shape*: how the pieces fit, why the
+boundaries sit where they do, and what is deliberately excluded.
 
-## Purpose
+This file describes the **target** architecture (the beta). Where today's code
+differs, it is marked ⚠️ **not built yet**. Nothing in this file is aspirational
+hand-waving — if it is not built, it says so.
 
-A local-first A&R dashboard that helps a small team:
+---
 
-1. Ingest artist leads from anywhere (manual entry, CSV, future scrapers).
-2. Collect daily metrics per platform.
-3. Score and rank artists transparently.
-4. Surface anomalies / breakout candidates before they are obvious.
-5. Track outreach, notes, and research summaries.
+## 1. The one-sentence version
 
-## Core Principles
+Append-only observations flow in from platform collectors, get rolled up into
+per-day velocity series, get combined into cohort-relative component scores behind
+hard gates, and a hard-capped handful of artists per week cross a dynamic
+threshold into a report.
 
-- **Local-first, but cloud-ready.** SQLite now, Postgres/Supabase later. Prisma
-  makes the swap trivial.
-- **Data-source agnostic.** The app does not care whether Spotify data comes from
-  the official API, a scraping service, or a CSV. All sources implement the same
-  small interface and write the same DB rows.
-- **Transparent scoring.** Every score has a human-readable explanation. No black
-  boxes in V1.
-- **Extensible anomaly detection.** Start with simple stats (median baselines,
-  z-scores, percentage jumps). Harder models plug in behind the same API.
+## 2. Why the system is split the way it is
 
-## Stack
+Three boundaries carry all the design weight.
 
-- **Frontend:** Next.js 15 App Router, React 19, Server Actions, Tailwind CSS.
-- **Charts:** Recharts.
-- **Backend/CRUD:** Server Actions in `app/actions.ts` — no separate REST layer.
-- **Database:** Prisma + SQLite (cloud migration later).
-- **Jobs:** `tsx` scripts (daily job, seed, backup, imports).
-- **Data sources:** `scrapers/*.ts` — today `spotify.ts` (official API) and
-  `mock.ts` (placeholder interface for future TikTok/IG scrapers).
+**Boundary 1 — collectors never run on customer hardware.**
+The beta ships to a third party. If collectors shipped with it, so would bot
+credentials, proxy configuration, and the tastemaker registry — the entire moat,
+handed over in a tarball. So: collectors and the raw graph live in our cloud; the
+customer gets a signed, encrypted, expiring snapshot of *derived* data.
+(`PLAN.md` D3, M7.)
 
-## Components
+**Boundary 2 — raw data is append-only and derived data is disposable.**
+`Observation` rows are never updated or deleted. Everything else — rollups,
+scores, verdicts — can be recomputed from them and from the raw payload archive.
+This is what lets us change scoring or fix a parser without losing history. The
+predecessor design violated this (a permanent cache plus a `new Date()` timestamp
+at write time), which silently invalidated day-over-day math.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        Next.js App                          │
-│  / (Priority Chart)  /artists  /artists/[id]  /daily-review │
-└────────────────────┬────────────────────────────────────────┘
-                     │ Server Actions (app/actions.ts)
-                     ▼
-┌─────────────────────────────────────────────────────────────┐
-│                         Engine                              │
-│  lib/engine.ts  →  recalcArtist / recalcAll                 │
-│  lib/scoring.ts →  platform sub-scores + total              │
-│  lib/anomaly.ts →  breakout / statistical anomaly detection │
-└────────────────────┬────────────────────────────────────────┘
-                     │
-        ┌────────────┼────────────┐
-        ▼            ▼            ▼
-   Prisma/DB    Jobs/dailyRun.ts   Scrapers
-```
+**Boundary 3 — `packages/core` is pure.**
+No `@prisma/client`, no `fetch`, no `fs`. It takes plain objects and returns plain
+objects, enforced by a lint rule. Consequence: scoring and anomaly detection are
+unit-testable and replayable offline, which is the only reason the backtest
+harness can exist.
 
-### Scrapers / data-source interface
-
-A source returns platform metrics in this shape (from `scrapers/mock.ts`):
-
-```ts
-interface ScrapedArtistMetrics {
-  platform: "SPOTIFY" | "TIKTOK" | "INSTAGRAM";
-  followers?: number;
-  monthlyListeners?: number;
-  totalLikes?: number;
-  totalViews?: number;
-  avgRecentPostViews?: number;
-  avgRecentPostLikes?: number;
-  ugcCreates?: number;
-  catalogStreams?: number;
-}
-```
-
-The separate TikTok/Instagram data tool should produce the same shape. Once it
-does, the app needs zero changes.
-
-### Scoring
-
-`lib/scoring.ts` computes four sub-scores (0-100) and blends them:
+## 3. Component map
 
 ```
-total = spotify*0.45 + tiktok*0.35 + instagram*0.15 + signal*0.05
+                          OUR CLOUD                      │   CUSTOMER
+                                                         │
+  ┌──────────────┐   leases   ┌──────────────────┐       │
+  │ CollectorAcct│◄───────────│                  │       │
+  │  + proxies   │            │  services/       │       │
+  └──────────────┘            │  collector       │       │
+                              │  (BullMQ+PW)     │       │
+  spotify / tiktok / instagram│                  │       │
+        ▲                     └────────┬─────────┘       │
+        │ HTTP                         │                  │
+        └──────────────────────────────┤ Observation      │
+                                       │ (append-only)    │
+   ┌───────────────┐                   ▼                  │
+   │ raw payload   │◄────────┬──────────────────┐        │
+   │ archive (S3)  │         │   Postgres 16    │        │
+   └───────────────┘         └────────┬─────────┘        │
+                                      │                   │
+                       ┌──────────────┴──────────────┐   │
+                       │ packages/core  (PURE)       │   │
+                       │  rollup → features →        │   │
+                       │  cohorts → score → gates →  │   │
+                       │  threshold → anomaly        │   │
+                       └──────────────┬──────────────┘   │
+                                      │                   │
+                            ┌─────────▼────────┐          │
+                            │  services/hub    │          │
+                            │  report+snapshot │          │
+                            └─────────┬────────┘          │
+                                      │ bundle.age        │
+                                      │ (signed, expiring)│
+                                      └──────────────────►│  ┌──────────────┐
+                                                          │  │ apps/web +   │
+                                                          │  │ local PG     │
+                                                          │  └──────────────┘
 ```
 
-Each sub-score is rules-based and produces a human-readable list of reasons.
-Thresholds live in `lib/constants.ts`.
+## 4. The data pipeline, stage by stage
 
-### Anomaly Detection
+| Stage | Where | Input → Output |
+|---|---|---|
+| Discover | `services/collector` | Playlists, tastemaker following sweeps → `Artist`, `ArtistIdentity` |
+| Collect | `services/collector` | HTTP/browser → `Observation` (append-only) + raw archive |
+| Roll up | `packages/core/rollup` | `Observation` → `MetricDaily` (value, delta, velocity, accel) |
+| Feature | `packages/core/features` | `MetricDaily` + graph → component raws |
+| Cohort | `packages/core/cohorts` | Population → within-cohort z-scores |
+| Score | `packages/core/scoring` | Components × weights × gates → `CandidateScore` |
+| Select | `packages/core/threshold` | Percentile + evidence + cap → surfaced set |
+| Deliver | `services/hub` | Surfaced set → weekly report, snapshot bundle |
 
-`lib/anomaly.ts` runs independently of the headline score. It compares an
-artist's latest numbers to their own recent median baseline and flags:
+Each stage is independently replayable from the stage before it.
 
-- Total-score acceleration (large jump vs recent median + z-score).
-- Per-platform metric explosions (followers, likes, views, UGC creates, streams).
-- Track-level stream spikes.
+## 5. Identity: the constraint everything rests on
 
-A composite `score` (0-100) is returned. If it crosses the threshold, the engine
-creates a `BREAKOUT_CANDIDATE` alert. The idea is to catch platform-native
-momentum (e.g., a TikTok sound blowing up) before it has fully translated into a
-high aggregate score.
+```
+ArtistIdentity  @@unique([platform, externalId])
+```
 
-The implementation is intentionally simple. Future versions can swap in:
+Artists are joined on `(platform, externalId)` — a Spotify artist ID, an
+Instagram user pk, a TikTok `sec_uid`. **Never on a display name.** Name-keyed
+identity merges homonyms, splits artists who use stylized names, and cannot
+represent an artist who exists on TikTok but not yet on Spotify. `normalizedName`
+exists for human search only and is never a join key.
 
-- Cohort percentiles ("this artist's TikTok velocity is in the 95th percentile
-  of all monitored artists").
-- Changepoint detection (Bayesian/PELT) for follower curves.
-- ARIMA/Prophet forecasting and residual-based anomaly scores.
-- Multi-variate clustering to find "looks like past breakouts".
+The Spotify track page already returns real artist IDs; capturing them (`PLAN.md`
+M1.3) is what converts the existing discovery work into a real entity graph.
 
-## Data Flow
+## 6. Counters vs gauges
 
-1. A lead is added manually, by CSV, or by a future scraper.
-2. `Artist`, `ArtistLink`, and optional `MetricSnapshot` rows are created.
-3. The user (or `jobs/dailyRun.ts`) triggers scoring.
-4. `recalcArtist` pulls today's and yesterday's snapshots, computes scores,
-   persists a `DailyScore`, updates the artist, and generates alerts.
-5. `detectBreakout` runs over the last 14 days of data and may add a
-   `BREAKOUT_CANDIDATE` alert.
-6. The dashboard displays the priority chart, alerts, and newest leads.
+Every metric is declared `COUNTER` (monotonic lifetime total) or `GAUGE`
+(point-in-time). The rollup differences counters and takes the last value of
+gauges. Mislabelling one silently corrupts velocity, so the declaration lives in
+one frozen table in `packages/contracts/src/metrics.ts`.
 
-## Database Model (key tables)
+Spotify's `playcount` is a **lifetime cumulative counter**. There is no daily
+stream number available anywhere. Velocity is a quantity *we* derive by snapshotting
+daily and differencing — which is why there is no usable momentum signal until
+~14 days of history exist, and why the collector must start on day 1.
 
-- `Artist` — core profile, status, unsigned status, priority score, Spotify
-  popularity, last refresh timestamp.
-- `ArtistLink` — platform URLs/handles.
-- `MetricSnapshot` — one row per artist, per platform, per UTC day.
-- `Track` / `TrackSnapshot` — songs and daily stream counts.
-- `DailyScore` — daily score breakdown with explanation.
-- `Alert` — generated by the engine for humans to review.
-- `Signal` / `Note` / `Contact` — qualitative research data.
+Three rules that are easy to get wrong and expensive to get wrong:
+- A missing prior day yields `delta = null`, **never 0**. Zero is a claim; null is
+  an absence. Conflating them turns every collection gap into a fake plateau.
+- Velocity normalizes by *actual elapsed hours* between observations, not nominal
+  day boundaries. Scrape times drift.
+- A decreasing counter yields `null` plus a `COUNTER_REGRESSION` anomaly, never a
+  negative delta. Spotify revises playcounts, and one negative delta poisons a
+  whole z-score baseline.
 
-## Jobs
+## 7. The differentiator: the tastemaker graph
 
-- `npm run daily` — refresh all data sources, recalc all scores, mark stale artists.
-- `npm run seed` — reset local DB with demo artists and a week of history.
-- `npm run backup` — copy `prisma/dev.db` into `backups/`.
-- `npm run import:csv` — bulk load leads from CSV.
+Competitors track volume. We track *who is paying attention, and whether they
+only just started*.
 
-## Stats Tests / Breakout Criteria (V1)
+The non-obvious design choice: we do **not** enumerate an artist's followers.
+That is expensive, throttled, and hopeless at scale. We enumerate the **following
+list of every account in the `Tastemaker` registry** — an A&R follows ~2,000
+accounts, one cheap paginated sweep. Diffing those sweeps night over night yields:
 
-The `BREAKOUT_CANDIDATE` alert fires when the composite anomaly score is >= 70.
-Contributing signals:
+- **new** tastemaker follows on an artist (the signal)
+- cumulative tastemaker count (the *lateness penalty* — if 50 A&Rs already follow,
+  we are late, so the score is discounted)
+- unfollows (a negative)
+- first-mover identity and recency
+- **free discovery**: any account a trusted A&R starts following that we have never
+  seen becomes a new candidate
 
-| Signal | Threshold | Weight |
-|--------|-----------|--------|
-| Total score jump | +20% vs recent median and >= 50 | 30 |
-| Total score z-score | >= 1.5 and score >= 40 | 20 |
-| Spotify monthly listeners/catalog streams | +50% vs median, absolute gain >= thresholds | 25 |
-| TikTok followers/likes/views/UGC creates | +50% vs median, absolute gain >= thresholds | 25 |
-| Instagram followers/reel views | +50% vs median, absolute gain >= thresholds | 25 |
-| Track streams | +100% vs median, >= 10,000 streams | 30 |
+This inverts an expensive problem into a cheap one and makes discovery a
+by-product of the signal. Direction of traversal is the whole trick.
 
-These thresholds are starting points. After a week of real data, tune them in
-`lib/anomaly.ts` and `lib/scoring.ts`.
+Sound usage works the same way: `SoundUsage.creatorId` records *who* posted with
+an artist's audio, so 10,000 posts from zero-follower accounts reads as a bot farm
+(suppression) while 40 posts from 200k-follower creators reads as a hit.
 
-## Known Constraints & Future Phases
+## 8. Scoring shape
 
-### Now
+Five components, each z-scored **within cohort** (follower bucket × genre family),
+weighted from `data/scoring/v3.yaml`, then multiplied by boolean gates:
 
-- Official Spotify API is restricted for the current app; the client degrades
-  gracefully and the platform works with manual entry + CSV.
-- TikTok/Instagram data is manual or mock until a dedicated scraping tool is built.
-- SQLite is single-user and local.
+```
+total = Σ (weight_i × z_i)  ×  Π gates
+gates = notSigned · notAI · notFarmed · notBotAudience · minEvidence · notSuppressed
+```
 
-### Next
+Absolute thresholds are banned. A universe holding both Bad Bunny and a
+900-follower bedroom producer has no meaningful absolute cutoff, which is why the
+predecessor's `views >= 50000` rules had to go.
 
-1. **Data-source bridge.** A small standalone service (or set of scripts) that
-   scrapes TikTok/IG/YouTube and writes `ScrapedArtistMetrics` into the same
-   database or a shared queue.
-2. **Cloud + auth.** Move to Postgres/Supabase, add user accounts so the team
-   can share one DB.
-3. **Notifications.** Daily email/slack digest of new alerts and priority-chart
-   changes.
-4. **Calendar view.** Re-render the Priority Chart for any historical day using
-   `DailyScore`.
-5. **AI helpers.** Generate artist backstory, explain growth drivers, and suggest
-   next actions from the collected signals.
-6. **Audio parser + SAE disentanglement.** Parse artist audio into an embedding
-   space and train a Sparse Autoencoder (SAE) to isolate controllable musical
-   factors (structure, timbre, etc.). Evaluate using informativeness,
-   equivariance, invariance, and disentanglement probes (see UPF paper).
+Gates are **multiplicative and explained**: a gate at 0 zeroes the total and
+records why. `minEvidence` (≥3 of 5 components have real data) is what stops one
+noisy signal from surfacing an artist on its own.
 
-## Audio Understanding Module (SAE)
+The user-facing knob is a **percentile and a cap**, not a raw score: `sensitivity`
+(default 97th percentile in cohort), `minEvidence`, `maxSurfacedPerWeek`
+(default 15). The cap is the product — an A&R handed 200 names ignores all of them.
 
-A future component that ingests artist audio (e.g., Spotify 30s previews, uploaded
-files, or YouTube audio) and produces:
+## 9. Suppression: the universe is filtered, never deleted
 
-1. **Track embeddings** from a pre-trained music audio model (e.g., a structure–
-   timbre disentangled autoencoder, CLAP, or Jukebox-style model).
-2. **Sparse, interpretable features** via a Sparse Autoencoder (SAE) trained on
-   those embeddings, exposing musical concepts such as genre, instrumentation,
-   tempo, and timbre.
-3. **Evaluation probes** for informativeness, equivariance, invariance, and
-   disentanglement, following the UPF paper framework.
-4. **A&R-facing outputs:** "sounds like" similarity search, sonic fingerprint
-   comparisons, and controllable audio generation for A&R pitching.
+Persistence constraints ("already reached out", "already signed", "passed",
+"snoozed") are `Suppression` rows with an optional expiry. Eligibility is one SQL
+view, `v_eligible_artist`, used everywhere. Nothing reimplements the predicate,
+and nothing is ever hard-deleted — a passed artist who blows up next year must
+still be in the history.
 
-This is a GPU-heavy R&D module and should live in a separate service that writes
-results back into the main `Track` / `AudioEmbedding` tables via the same queue
-or API used by other scrapers.
+## 10. Failure design
 
-## Extending the System
+The collector is built on the assumption that it will be blocked.
 
-- Add a new platform: implement the scraper, add the platform string to
-  `PLATFORM`, and the engine will score it automatically if the metrics are
-  present.
-- Add a new alert: add the type to `ALERT_TYPE`, emit it from `engine.ts`.
-- Add a new anomaly model: implement it in `lib/anomaly.ts` and return a score +
-  reasons. `engine.ts` turns it into an alert.
+- Parsers throw a typed `ShapeChangedError`, distinct from a per-item failure, so
+  "Spotify changed their frontend" trips a circuit breaker instead of quietly
+  logging 5,000 individual errors.
+- Every raw response body is archived for 30 days, so a broken parser is fixed and
+  *replayed* rather than costing a week of history.
+- Per-collector circuit breaker on rolling block rate; per-account budgets,
+  cooldowns, and challenge detection.
+- Request pacing uses a token bucket with log-normal jitter. Fixed sleep intervals
+  are themselves a detectable fingerprint.
+- Swapping the collection substrate (headless browser → Android device farm) does
+  not touch anything downstream, because everything downstream consumes
+  `Observation` rows and nothing else. That boundary is the contingency plan.
+
+## 11. Deliberate exclusions
+
+Excluded on purpose. Do not add these without a decision recorded in `PLAN.md`.
+
+| Excluded | Why |
+|---|---|
+| Audio embeddings, SAE, disentanglement, "sounds like" search | `PLAN.md` D9. Our alpha is engagement, not audio. Descopes ~6 weeks. The AI-music filter is metadata heuristics only. |
+| Autonomous AI outreach and call booking | `PLAN.md` M6.3. The system drafts; a human sends. Legal and reputational exposure outweighs the convenience. |
+| ARIMA / Prophet / changepoint libraries | Median/MAD robust z-score plus one-sided CUSUM. Two interpretable detectors beat one unexplainable one. |
+| SQLite | Needs BIGINT, window functions, JSONB, concurrent writers. |
+| Rostr scraping | Paid product, real enforcement, no defensible access story. Buy a seat or do without. |
+| JS obfuscation in the beta container | Costs debuggability, stops nobody who can read a Postgres volume. Protection comes from not shipping the substrate. |
+
+## 12. Current state vs. target
+
+| Area | Today | Target |
+|---|---|---|
+| DB | SQLite, name-keyed artists | Postgres 16, `(platform, externalId)` |
+| Layout | flat `app/ lib/ scripts/` | pnpm monorepo (`PLAN.md` §4) |
+| Spotify playlists | ✅ works (embed scrape, ~82 tracks/playlist = truncated) | Official API w/ pagination, embed fallback |
+| Copyright text | ✅ extracted at ~99.99% | Same, plus per-album evidence rows |
+| Signing verdict | ⚠️ 62% `REVIEW`; 932/954 "unsigned" from one weak name-match rule; rules live in an unversioned Google Doc | Evidence accumulation, vendored YAML rules, ≥0.90 precision on 300 labels |
+| Stream velocity | ⚠️ **not built.** Lifetime counter scraped to CSV; permanent cache; fabricated timestamps; `DiscoveryTrackSnapshot` has zero writers | `Observation` → `MetricDaily`, correctly timestamped |
+| TikTok / Instagram | ⚠️ **not built.** Manual entry only | Full collectors + tastemaker graph |
+| Tastemaker graph | ⚠️ **not built.** This is the alpha. | `Tastemaker` + `FollowEdge` nightly sweeps |
+| Scoring | ⚠️ absolute thresholds, fixed weights, no cohorts | Cohort-relative, gated, versioned, backtestable |
+| Contacts | ⚠️ empty table | Bio/link-in-bio/website extraction with confidence |
+| Collectors | ⚠️ one static self-identifying UA, no proxies, no breaker, no retries in lib path | Queue, proxy pool, account leasing, circuit breaker, raw archive |
+| Packaging | ⚠️ none | Encrypted, signed, expiring container |

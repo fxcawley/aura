@@ -1,194 +1,135 @@
-# Aura A&R Research Tool (V1)
+# Aura
 
-A local-first tool to find and evaluate independent artists for A&R. V1 proves the
-workflow with **manual data entry + a daily scoring job** no scraping yet.
+Anomaly detection for A&R: find unsigned artists who are breaking out, before the
+rest of the industry notices.
 
-## Stack
+Aura maintains a persistent universe of artists, collects cross-platform
+engagement signals daily, and surfaces only the handful that cross a dynamic,
+cohort-relative threshold — delivered as a weekly research report with contact
+information attached.
 
-- **Next.js 15** (App Router, TypeScript) pages + Server Actions (no separate REST layer)
-- **Prisma + SQLite** local DB at `prisma/dev.db`
-- **Tailwind CSS** dark UI
-- **Recharts** growth + score charts
-- **tsx** runs the daily job / seed / scripts
+## Read this first
+
+| Doc | What it is |
+|---|---|
+| **`PLAN.md`** | **The authoritative build plan.** Decisions, milestones, gates, open questions. All work items live here and nowhere else. |
+| `ARCHITECTURE.md` | System shape, boundaries, and deliberate exclusions. |
+| `AGENTS.md` | Environment quirks and verification commands. |
+| `CHANGELOG.md` | Release history. |
+
+> **There is exactly one TODO list, and it is `PLAN.md`.** Do not add task lists
+> to this file, to `ARCHITECTURE.md`, or to code comments. Competing roadmaps are
+> how the last iteration ended up with two contradictory signed/unsigned
+> classifiers and a dead database table.
+
+## Current state — read before trusting anything
+
+This repo is a **V1 prototype mid-rewrite**. What actually works today:
+
+**Works:**
+- Next.js dashboard: priority chart, artist database, profile pages, daily review
+- Spotify playlist → deduplicated artist candidates (627 playlists, ~6,800 artists
+  collected in the 2026-08 research run; see `archive/research-2026-08/`)
+- Copyright (`©`/`℗`) text extraction from Spotify track pages — ~99.99% reliable
+- Rules-based scoring and alerts over manually entered metrics
+
+**Does not work / is not built:**
+- **Stream velocity.** Spotify exposes a *lifetime cumulative* playcount, not a
+  daily number. Nothing currently differences it, nothing persists it to the DB,
+  and `DiscoveryTrackSnapshot` has zero writers. Velocity does not exist yet.
+- **Signed/unsigned classification is unreliable.** 62% of artists come back
+  `REVIEW`; 932 of 954 "unsigned" verdicts rest on a single weak rule ("artist name
+  appears in the copyright line") that passes management companies through.
+- **TikTok and Instagram.** Manual entry only. No collectors.
+- **The tastemaker/A&R follower graph** — the actual differentiator. Not started.
+- **Contact discovery.** Table exists, always empty.
+
+`ARCHITECTURE.md` §12 has the full current-vs-target table. `PLAN.md` §6 has the
+plan to close each gap.
 
 ## Setup
 
+Requires Node 20+ and npm.
+
 ```bash
 npm install
-npm run setup   # prisma generate + db push + seed sample data
-npm run dev     # http://localhost:3000
+npm run setup     # prisma generate + db push + seed
+npm run dev       # http://localhost:3000
 ```
 
-> **Corporate network note:** if `prisma generate` fails with a self-signed
-> certificate error, prefix Prisma commands with the system CA store:
-> ```bash
-> # PowerShell
-> $env:NODE_OPTIONS="--use-system-ca"; npx prisma generate
-> ```
-> This machine needs it; `npm run build`/`dev` may also need it set.
+On a corporate network with a self-signed root CA, prefix Node commands with
+`NODE_OPTIONS="--use-system-ca"`. See `AGENTS.md`.
 
-## Spotify (real data)
-
-The app pulls **real** Spotify data via the official Web API: followers, popularity,
-genres, and top tracks. Monthly listeners and stream counts are **not** available
-from the API, so those remain manual entry.
-
-1. Create a free app at https://developer.spotify.com/dashboard and copy the
-   **Client ID** and **Client Secret**.
-2. Put them in `.env`:
-   ```
-   SPOTIFY_CLIENT_ID="..."
-   SPOTIFY_CLIENT_SECRET="..."
-   ```
-3. Verify: `npm run test:spotify` (add `-- <artist url>` to test a specific artist).
-4. In the app, an artist with a Spotify link shows a **Refresh from Spotify** button.
-   The daily job also refreshes every Spotify-linked artist automatically.
-
-> **Corporate network:** the API calls go out over HTTPS. If they fail with a
-> self-signed certificate error, run with the system CA store, e.g.
-> `$env:NODE_OPTIONS="--use-system-ca"; npm run daily` (PowerShell).
-
-TikTok/Instagram scraping is intentionally **not** built here — it will live in a
-separate dedicated tool that plugs into the same `scrapers/` interface.
-
-## Daily workflow (run once a day for the week)
-
-1. **Add leads** `/artists/new` (or `npm run import:csv -- leads.csv`).
-2. **Enter today's metrics** on each artist profile (Spotify / TikTok / Instagram).
-3. **Run scoring** `npm run daily` (or click *Recalculate all* on the dashboard).
-4. **Review** the Priority Chart and Alerts on `/`.
-5. **Back up** `npm run backup` copies the DB into `/backups`.
-
-## Spotify playlist discovery
-
-AuRa can collect the current track list exposed by a public Spotify playlist's
-official embed page and turn it into deduplicated artist candidates.
-
-Sync the monitored playlist registry from the shared Google Doc:
-`npm run sync:spotify-playlists`. The command canonicalizes and deduplicates
-playlist URLs, then creates or updates the corresponding discovery sources.
-
-- In the app, open `/discovery`, paste a public Spotify playlist URL, and click
-  **Collect playlist**.
-- From the command line:
-  `npm run discover:spotify -- "https://open.spotify.com/playlist/PLAYLIST_ID"`
-
-Each candidate preserves the playlist, track name, track URL, and first/last-seen
-timestamps. Re-running a playlist updates existing evidence instead of creating
-duplicates.
-
-This collector does not provide stream counts, monthly listeners, or guaranteed
-Spotify artist IDs. It relies on Spotify's public embed payload and may need
-maintenance if that page changes. Collector failures are recorded separately
-from scoring data.
-
-`npm run daily` recalculates every artist's score, generates alerts (daily
-performing tracks, score spikes, first-time rising, stale), and prints a summary.
-
-## Pages
-
-- `/` Priority Chart (score ≥ 60), status counts, alerts, newest leads
-- `/artists` searchable/filterable database
-- `/artists/new` manual add form
-- `/artists/[id]` full research profile: score breakdown, charts, metric entry, links, contacts, notes, signals
-- `/daily-review` who still needs today's metrics vs. who's done
-
-## Scoring (transparent, rules-based see `lib/scoring.ts`)
-
-`total = spotify*0.45 + tiktok*0.35 + instagram*0.15 + signal*0.05`, each sub-score 0–100.
-Thresholds live in `lib/constants.ts`. Tune freely ML comes later.
-
-## Design decisions / deviations from the original spec
-
-- **Server Actions instead of a REST API layer** same CRUD, far less code.
-- **Enums are `String` columns** SQLite has no native enums via Prisma. Allowed
-  values are validated against arrays in `lib/constants.ts`.
-- **Added `@@unique` constraints** on `MetricSnapshot`, `TrackSnapshot`, `DailyScore`
-  so re-running the daily job upserts instead of duplicating rows (critical for
-  day-over-day math). Snapshots are keyed to **start-of-UTC-day**.
-- **Dropped `slug`** `id`-based routing is enough for a local tool.
-- **Stale artists are flagged, not auto-disabled** (per the spec's week-1 guidance).
-
-## Project structure
+Spotify credentials go in `.env` (never committed):
 
 ```
-app/            pages + actions.ts (server actions)
-components/     badges, charts, forms (client components)
-lib/            prisma, scoring, engine, classifiers, constants, date
-jobs/           dailyRun.ts (the daily job)
-scrapers/       spotify.ts (real Spotify source) + mock.ts (placeholder for future sources)
-scripts/        importCsv.ts, backupDb.ts, testSpotify.ts
-prisma/         schema.prisma, seed.ts, dev.db
+SPOTIFY_CLIENT_ID="..."
+SPOTIFY_CLIENT_SECRET="..."
 ```
 
-See `CHANGELOG.md` for a plain-language history of what changed and when.
+Verify with `npm run test:spotify`. Note that our current dev app is
+**restricted**: `/v1/artists/{id}` returns no `followers`, `popularity`, or
+`genres`, and `top-tracks` returns 403. Diagnosing this is verification task V1 in
+`PLAN.md` §7.
 
-## What to build next
+## Commands
 
-Ordered roughly easiest-first. Each item is a self-contained chunk you can hand to
-a Codex agent one at a time.
+```bash
+npm run dev                      # dev server
+npm run build                    # production build
+npm test                         # unit tests (13 currently)
+npm run daily                    # recalc scores, generate alerts
+npm run seed                     # reset DB with demo data
+npm run backup                   # copy dev.db to backups/
+npm run import:csv -- leads.csv  # bulk import leads
 
-1. **Monthly listeners + stream tracking (Spotify).** The official Spotify
-   connection can't see these numbers, so they're typed in by hand today. A
-   future dedicated data tool could collect them and feed them in.
-2. **Separate TikTok/Instagram data tool.** Build TikTok and Instagram data
-   collection as its **own** project (this was a deliberate decision). It should
-   save data in the same shape the app already understands (the `scrapers/`
-   interface), so plugging it in later requires no changes to this app.
-3. **Email / phone notifications for alerts.** Right now alerts only appear inside
-   the app. Next step: send a daily email so you don't have to open the tool.
-4. **Calendar view.** Look back at the Priority Chart for any past day. The data
-   is already saved daily (in the `DailyScore` table), so this is mostly a new
-   page, not new plumbing.
-5. **AI helpers.** Auto-write an artist's backstory, explain *what* is driving
-   their growth (a specific post? a sound?), and suggest a next action.
-6. **Move to the cloud + logins.** Switch the database from the local file
-   (SQLite) to a hosted one (Postgres/Supabase) and add user accounts so a team
-   can use it together and jobs can run automatically.
-7. **Audio parser + SAE-driven embedding disentanglement.** Parse artist audio
-   into an embedding space and train a Sparse Autoencoder (SAE) to isolate
-   controllable musical factors (structure, timbre, etc.). The UPF paper
-   "Evaluating Disentangled Representations for Controllable Music Generation"
-   provides the evaluation framework for this.
+npm run discover:spotify -- "<playlist-url>"   # collect one playlist
+npm run sync:spotify-playlists                 # sync playlist registry
+npm run research:spotify-playlists             # signed/unsigned research run → CSV
+npm run research:spotify-streams               # playcount research run → CSV
+```
 
-## TODO checklist
+⚠️ The two `research:*` commands write CSVs to `archive/`, not to the database,
+and their cache never expires — a second run re-emits stale numbers under a fresh
+timestamp. Do not use them for time-series analysis. `PLAN.md` M1.5 replaces them.
 
-Small, concrete tasks. Check them off as you (or your Codex agent) complete them.
-Format: `[ ]` = not done, `[x]` = done.
-
-### First-week operating tasks (do these, no coding needed)
-- [ ] Add your real Spotify keys to `.env` (see the **Spotify** section above).
-- [ ] Run `npm run test:spotify` and confirm you see an artist's real numbers.
-- [ ] Add 5–10 real artist leads via the **Add Artist** page.
-- [ ] Each day: enter TikTok/Instagram numbers, then click **Recalculate all**.
-- [ ] Each day: run `npm run backup` to save a copy of your data.
-- [ ] After a week, look at whether the scores match your gut. Note what feels off.
-
-### Small code improvements (good starter tasks for a Codex agent)
-- [x] Add a **"last refreshed from Spotify" timestamp** on the artist profile so
-      you know how fresh the numbers are.
-- [ ] Add a **CSV export** button (opposite of the existing CSV import).
-- [ ] Let the user **archive** an artist from the database table, not just the
-      profile page.
-- [x] Show the **artist's popularity (0–100)** from Spotify on the profile (we
-      already fetch it; it's just not displayed yet).
-- [x] Add a simple **"why is this artist not on the Priority Chart?"** note that
-      explains they're below the score-60 cutoff.
-
-### Bigger tasks (plan before starting)
-- [ ] Tune the scoring numbers in `lib/scoring.ts` after a week of real data.
-- [ ] Build the separate TikTok/Instagram data tool (item 2 above).
-- [ ] Add daily email notifications (item 3 above).
-- [ ] Build the calendar view (item 4 above).
-- [ ] Add **contact discovery**: find public contact info (email, booking/management,
-      label) from artist websites, social bios, and music-industry sources.
-- [ ] Improve **signed/unsigned evidence aggregation** from public sources
-      (P/C lines, distributor metadata, press mentions) instead of relying on a
-      binary oracle.
-- [ ] Build an **audio parser + SAE module** that embeds artist audio and
-      disentangles latent factors (structure, timbre, etc.) using a Sparse
-      Autoencoder, following the UPF disentanglement evaluation framework.
-
-### Reference: CSV import columns
-When importing leads from a spreadsheet, use these column headers:
+CSV import columns:
 `artist_name, spotify_url, tiktok_url, instagram_url, youtube_url, genre, location, status, notes, source`
+
+## Layout
+
+Current (flat). `PLAN.md` §4 defines the target monorepo layout; M0 does the move.
+
+```
+app/          pages + server actions
+components/   client components (charts, forms, badges)
+lib/          scoring, engine, anomaly, classifiers, Spotify + discovery clients
+jobs/         dailyRun.ts
+scrapers/     spotify.ts (official API), mock.ts (interface placeholder)
+scripts/      research + ops scripts
+prisma/       schema.prisma, seed.ts, dev.db
+tests/        parser + scoring unit tests
+archive/      one-shot research artifacts (not live data)
+```
+
+## Scoring
+
+Today: `total = spotify*0.45 + tiktok*0.35 + instagram*0.15 + signal*0.05`, with
+absolute thresholds in `lib/constants.ts`.
+
+This is being replaced. Absolute thresholds cannot work across a universe holding
+both stadium artists and 900-follower bedroom producers. Scoring v3 is
+cohort-relative with multiplicative gates — `PLAN.md` M5.
+
+## Legal and operational notes
+
+Collection targets publicly accessible data. This still breaches platform ToS, so
+account and IP termination is treated as an engineering reliability problem
+(circuit breakers, account pools, raw payload archive).
+
+Two hard rules, both in `PLAN.md` §9:
+- Bot accounts ship in `PUBLIC_ONLY` mode. Using bot follows to reach content
+  behind a privacy setting requires written founder sign-off and counsel review.
+- No autonomous outreach. The system drafts messages; a human sends them.
+
+Never commit credentials. `.env` is gitignored.
