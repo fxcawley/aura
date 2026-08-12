@@ -46,7 +46,10 @@ export async function recalcArtist(artistId: string, day = startOfUtcDay()): Pro
   const [todaySnaps, prevSnaps, signals, tracks] = await Promise.all([
     prisma.metricSnapshot.findMany({ where: { artistId, snapshotDate: day } }),
     prisma.metricSnapshot.findMany({ where: { artistId, snapshotDate: prevDay } }),
-    prisma.signal.count({ where: { artistId } }),
+    prisma.signal.findMany({
+      where: { artistId, observedAt: { gte: addDays(day, -30), lte: addDays(day, 1) } },
+      select: { strength: true, observedAt: true },
+    }),
     prisma.track.findMany({
       where: { artistId },
       include: { snapshots: { where: { snapshotDate: { in: [day, prevDay] } } } },
@@ -84,7 +87,15 @@ export async function recalcArtist(artistId: string, day = startOfUtcDay()): Pro
       instagram: toMetrics(byPlatform(prevSnaps, "INSTAGRAM")),
     },
     bestTrackDelta,
-    signalCount: signals,
+    signalScore: Math.min(
+      100,
+      signals.reduce((sum, signal) => {
+        const ageDays = Math.max(0, Math.floor((+day - +signal.observedAt) / 86_400_000));
+        const recency = Math.max(0, 1 - ageDays / 30);
+        const strength = signal.strength > 0 ? signal.strength : 50;
+        return sum + strength * recency;
+      }, 0)
+    ),
     artistConfidence: artist.artistConfidence,
   });
 
@@ -109,45 +120,47 @@ export async function recalcArtist(artistId: string, day = startOfUtcDay()): Pro
   });
 
   const alertsCreated: string[] = [];
+  const createAlert = async (data: {
+    trackId?: string;
+    type: string;
+    title: string;
+    message: string;
+  }) => {
+    const alertKey = [artistId, data.trackId ?? "artist", data.type, day.toISOString(), "v2"].join(":");
+    await prisma.alert.upsert({
+      where: { alertKey },
+      create: { artistId, alertDate: day, ruleVersion: "v2", alertKey, ...data },
+      update: { title: data.title, message: data.message },
+    });
+    alertsCreated.push(data.type);
+  };
 
   for (const ta of trackAlerts) {
-    await prisma.alert.create({
-      data: {
-        artistId,
+    await createAlert({
         trackId: ta.trackId,
         type: "DAILY_PERFORMING_TRACK",
         title: `Daily Performing Track ${artist.name}`,
         message: `${ta.streams.toLocaleString()} streams/24h, +${ta.pct.toFixed(
           1
         )}%, +${ta.abs.toLocaleString()} abs.`,
-      },
     });
-    alertsCreated.push("DAILY_PERFORMING_TRACK");
   }
 
   if (prevScore != null && result.totalScore - prevScore >= 15) {
-    await prisma.alert.create({
-      data: {
-        artistId,
+    await createAlert({
         type: "SCORE_SPIKE",
         title: `Score Spike ${artist.name}`,
         message: `Score ${prevScore} -> ${result.totalScore} (+${result.totalScore - prevScore}).`,
-      },
     });
-    alertsCreated.push("SCORE_SPIKE");
   }
 
   // First-time rising: crossed the chart threshold for the first time.
   if (result.totalScore >= PRIORITY_CHART_MIN && (prevScore == null || prevScore < PRIORITY_CHART_MIN)) {
-    await prisma.alert.create({
-      data: {
-        artistId,
+    await createAlert({
         type: "FIRST_TIME_RISING",
         title: `First-Time Rising ${artist.name}`,
         message: `Crossed priority threshold (${PRIORITY_CHART_MIN}) with score ${result.totalScore}.`,
-      },
     });
-    alertsCreated.push("FIRST_TIME_RISING");
   }
 
   return { artistId, name: artist.name, totalScore: result.totalScore, prevScore, alertsCreated };

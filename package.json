@@ -15,6 +15,12 @@
     "backup": "tsx scripts/backupDb.ts",
     "import:csv": "tsx scripts/importCsv.ts",
     "test:spotify": "tsx scripts/testSpotify.ts",
+    "discover:spotify": "tsx scripts/discoverSpotifyPlaylist.ts",
+    "sync:spotify-playlists": "tsx scripts/syncSpotifyPlaylistRegistry.ts",
+    "research:spotify-playlists": "tsx scripts/researchSpotifyPlaylists.ts",
+    "research:spotify-streams": "tsx scripts/researchSpotifyTrackStreams.ts",
+    "test:spotify-track-page": "tsx scripts/testSpotifyTrackPage.ts",
+    "test": "tsx --test tests/*.test.ts",
     "setup": "prisma generate && prisma db push && tsx prisma/seed.ts"
   },
   "dependencies": {

@@ -133,6 +133,10 @@ export default async function ArtistProfile({ params }: { params: Promise<{ id: 
                     </div>
                   ))}
                 </div>
+                <p className="text-sm text-zinc-400">
+                  Data completeness: {latestScore.dataCompleteness}%
+                  {latestScore.isProvisional ? " - provisional score" : " - complete"}
+                </p>
                 <pre className="text-xs text-zinc-400 whitespace-pre-wrap bg-ink rounded-lg p-3 border border-edge">
                   {latestScore.explanation}
                 </pre>

@@ -59,6 +59,29 @@ separate dedicated tool that plugs into the same `scrapers/` interface.
 4. **Review** the Priority Chart and Alerts on `/`.
 5. **Back up** `npm run backup` copies the DB into `/backups`.
 
+## Spotify playlist discovery
+
+AuRa can collect the current track list exposed by a public Spotify playlist's
+official embed page and turn it into deduplicated artist candidates.
+
+Sync the monitored playlist registry from the shared Google Doc:
+`npm run sync:spotify-playlists`. The command canonicalizes and deduplicates
+playlist URLs, then creates or updates the corresponding discovery sources.
+
+- In the app, open `/discovery`, paste a public Spotify playlist URL, and click
+  **Collect playlist**.
+- From the command line:
+  `npm run discover:spotify -- "https://open.spotify.com/playlist/PLAYLIST_ID"`
+
+Each candidate preserves the playlist, track name, track URL, and first/last-seen
+timestamps. Re-running a playlist updates existing evidence instead of creating
+duplicates.
+
+This collector does not provide stream counts, monthly listeners, or guaranteed
+Spotify artist IDs. It relies on Spotify's public embed payload and may need
+maintenance if that page changes. Collector failures are recorded separately
+from scoring data.
+
 `npm run daily` recalculates every artist's score, generates alerts (daily
 performing tracks, score spikes, first-time rising, stale), and prints a summary.
 

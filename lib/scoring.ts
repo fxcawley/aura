@@ -42,7 +42,7 @@ export interface ScoreInput {
     instagram?: PlatformMetrics;
   };
   bestTrackDelta?: TrackDelta | null;
-  signalCount?: number;
+  signalScore?: number;
   artistConfidence?: number;
 }
 
@@ -52,6 +52,9 @@ export interface ScoreResult {
   instagramScore: number;
   signalScore: number;
   totalScore: number;
+  dataCompleteness: number;
+  isProvisional: boolean;
+  scoreVersion: string;
   explanation: string;
 }
 
@@ -155,9 +158,12 @@ export function computeScore(input: ScoreInput): ScoreResult {
   const ig = scoreInstagram(input.today.instagram, input.prev.instagram);
 
   // Signal score: capped contribution from count of recorded signals.
-  const signalScore = clamp((input.signalCount ?? 0) * 20);
+  const signalScore = clamp(input.signalScore ?? 0);
   const signalReasons =
-    (input.signalCount ?? 0) > 0 ? [`${input.signalCount} signal(s) (+${signalScore})`] : [];
+    signalScore > 0 ? [`weighted recent signals (${signalScore}/100)`] : [];
+
+  const present = [input.today.spotify, input.today.tiktok, input.today.instagram].filter(Boolean).length;
+  const dataCompleteness = Math.round((present / 3) * 100);
 
   const total =
     sp.score * WEIGHTS.spotify +
@@ -178,6 +184,9 @@ export function computeScore(input: ScoreInput): ScoreResult {
     instagramScore: ig.score,
     signalScore,
     totalScore: Math.round(clamp(total)),
+    dataCompleteness,
+    isProvisional: dataCompleteness < 100,
+    scoreVersion: "v2",
     explanation: reasons.length ? reasons.join("\n") : "No scoring signals today.",
   };
 }

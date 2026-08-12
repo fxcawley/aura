@@ -11,7 +11,8 @@ const nav = [
   { href: "/", label: "Priority Chart" },
   { href: "/artists", label: "Database" },
   { href: "/artists/new", label: "Add Artist" },
-  { href: "/daily-review", label: "Daily Review" },
+    { href: "/daily-review", label: "Daily Review" },
+    { href: "/discovery", label: "Discovery" },
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

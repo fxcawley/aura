@@ -6,6 +6,11 @@ import { startOfUtcDay } from "@/lib/date";
 import { recalcArtist, recalcAll } from "@/lib/engine";
 import { refreshArtistFromSpotify } from "@/lib/refreshSpotify";
 import { isSpotifyConfigured } from "@/lib/spotify";
+import { ARTIST_STATUS, PLATFORM, SIGNAL_TYPE, UNSIGNED_STATUS } from "@/lib/constants";
+
+function assertChoice(value: string, choices: readonly string[], label: string) {
+  if (!choices.includes(value)) throw new Error(`Invalid ${label}`);
+}
 
 // ---------- Artists ----------
 
@@ -17,18 +22,26 @@ export async function createArtist(formData: FormData) {
 
   const name = get("name");
   if (!name) throw new Error("Artist name is required");
+  const status = get("status") ?? "NEW_LEAD";
+  const unsignedStatus = get("unsignedStatus") ?? "UNKNOWN";
+  assertChoice(status, ARTIST_STATUS, "artist status");
+  assertChoice(unsignedStatus, UNSIGNED_STATUS, "unsigned status");
+  const initialScore = Number(get("priorityScore") ?? 0);
+  if (!Number.isInteger(initialScore) || initialScore < 0 || initialScore > 100) {
+    throw new Error("Priority score must be a whole number from 0 to 100");
+  }
 
   const artist = await prisma.artist.create({
     data: {
       name,
       location: get("location"),
       genre: get("genre"),
-      status: get("status") ?? "NEW_LEAD",
-      unsignedStatus: get("unsignedStatus") ?? "UNKNOWN",
+      status,
+      unsignedStatus,
       summary: get("summary"),
       pcLine: get("pcLine"),
       source: get("source") ?? "MANUAL",
-      priorityScore: Number(get("priorityScore") ?? 0),
+      priorityScore: initialScore,
     },
   });
 
@@ -64,6 +77,7 @@ export async function createArtist(formData: FormData) {
 }
 
 export async function updateArtistStatus(artistId: string, status: string) {
+  assertChoice(status, ARTIST_STATUS, "artist status");
   await prisma.artist.update({ where: { id: artistId }, data: { status } });
   revalidatePath(`/artists/${artistId}`);
   revalidatePath("/artists");
@@ -71,6 +85,7 @@ export async function updateArtistStatus(artistId: string, status: string) {
 }
 
 export async function updateUnsignedStatus(artistId: string, unsignedStatus: string) {
+  assertChoice(unsignedStatus, UNSIGNED_STATUS, "unsigned status");
   await prisma.artist.update({ where: { id: artistId }, data: { unsignedStatus } });
   revalidatePath(`/artists/${artistId}`);
 }
@@ -106,12 +121,14 @@ export async function addContact(artistId: string, data: FormData) {
 }
 
 export async function addLink(artistId: string, platform: string, url: string) {
+  assertChoice(platform, PLATFORM, "platform");
   if (!url.trim()) return;
   await prisma.artistLink.create({ data: { artistId, platform, url: url.trim() } });
   revalidatePath(`/artists/${artistId}`);
 }
 
 export async function addSignal(artistId: string, type: string, description: string, sourceUrl?: string) {
+  assertChoice(type, SIGNAL_TYPE, "signal type");
   if (!description.trim()) return;
   await prisma.signal.create({
     data: { artistId, type, description: description.trim(), sourceUrl },
@@ -123,11 +140,13 @@ export async function addSignal(artistId: string, type: string, description: str
 // ---------- Metrics ----------
 
 export async function saveMetricSnapshot(artistId: string, platform: string, data: FormData) {
+  assertChoice(platform, ["SPOTIFY", "TIKTOK", "INSTAGRAM"], "metrics platform");
   const num = (k: string) => {
     const v = data.get(k);
     if (typeof v !== "string" || v.trim() === "") return null;
     const n = Number(v.replace(/,/g, ""));
-    return Number.isFinite(n) ? Math.round(n) : null;
+    if (!Number.isFinite(n) || n < 0) throw new Error(`${k} must be a non-negative number`);
+    return Math.round(n);
   };
   const day = startOfUtcDay();
   const payload = {

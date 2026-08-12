@@ -17,8 +17,11 @@ export default async function DailyReviewPage() {
     orderBy: { priorityScore: "desc" },
   });
 
-  const needsUpdate = artists.filter((a) => a.metrics.length === 0);
-  const updatedToday = artists.filter((a) => a.metrics.length > 0);
+  const required = ["SPOTIFY", "TIKTOK", "INSTAGRAM"];
+  const missingFor = (artist: (typeof artists)[number]) =>
+    required.filter((platform) => !artist.metrics.some((metric) => metric.platform === platform));
+  const needsUpdate = artists.filter((a) => missingFor(a).length > 0);
+  const updatedToday = artists.filter((a) => missingFor(a).length === 0);
 
   return (
     <div className="space-y-6">
@@ -42,6 +45,7 @@ export default async function DailyReviewPage() {
               <li key={a.id} className="flex items-center justify-between border border-edge rounded-lg px-3 py-2">
                 <Link href={`/artists/${a.id}`} className="hover:text-indigo-300">{a.name}</Link>
                 <StatusBadge status={a.status} />
+                <span className="text-xs text-zinc-500">{missingFor(a).join(", ")} missing</span>
               </li>
             ))}
             {needsUpdate.length === 0 && <p className="text-zinc-500">Everyone is up to date. 🎉</p>}

@@ -54,13 +54,19 @@ async function markStale(day: Date) {
     if (a.scores.length >= 30 && a.scores.every((s) => s.totalScore < PRIORITY_CHART_MIN)) {
       stale.push(a.name);
       // V1: flag only, do not auto-disable collection.
-      await prisma.alert.create({
-        data: {
+      const alertKey = [a.id, "artist", "STALE_ARTIST", day.toISOString(), "v2"].join(":");
+      await prisma.alert.upsert({
+        where: { alertKey },
+        create: {
           artistId: a.id,
           type: "STALE_ARTIST",
           title: `Stale ${a.name}`,
           message: `Below ${PRIORITY_CHART_MIN} for 30 consecutive days. Consider archiving.`,
+          alertDate: day,
+          ruleVersion: "v2",
+          alertKey,
         },
+        update: {},
       });
     }
   }
