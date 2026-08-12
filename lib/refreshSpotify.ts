@@ -30,13 +30,15 @@ export async function refreshArtistFromSpotify(artistId: string): Promise<Spotif
     update: followers !== undefined ? { followers } : {},
   });
 
-  // Fill genre / image only if not already set (don't clobber manual edits).
+  // Fill genre / image / popularity only if not already set (don't clobber manual edits).
   const artist = await prisma.artist.findUniqueOrThrow({ where: { id: artistId } });
   await prisma.artist.update({
     where: { id: artistId },
     data: {
       genre: artist.genre ?? (pull.artist.genres[0] || null),
       profileImageUrl: artist.profileImageUrl ?? pull.artist.imageUrl ?? null,
+      spotifyPopularity: artist.spotifyPopularity ?? (pull.artist.popularity > 0 ? pull.artist.popularity : undefined),
+      lastSpotifyRefreshAt: new Date(),
       lastMetricAt: new Date(),
     },
   });

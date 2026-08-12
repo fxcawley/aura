@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/date";
 import { ScoreBadge } from "@/components/badges";
+import { PRIORITY_CHART_MIN } from "@/lib/constants";
 import { ArtistControls } from "@/components/ArtistControls";
 import { SpotifyRefreshButton } from "@/components/SpotifyRefreshButton";
 import { MetricChart, ChartPoint } from "@/components/MetricChart";
@@ -86,10 +87,12 @@ export default async function ArtistProfile({ params }: { params: Promise<{ id: 
           <div>
             <h1 className="text-2xl font-semibold">{artist.name}</h1>
             <p className="text-sm text-zinc-400">
-              {artist.genre ?? "—"} · {artist.location ?? "—"}
+              {artist.genre ?? "—"} · {artist.location ?? "—"} · Spotify popularity{" "}
+              {artist.spotifyPopularity ?? "—"}/100
             </p>
             <p className="text-xs text-zinc-500 mt-1">
-              Source: {artist.source ?? "—"} · Added {formatDate(artist.createdAt)}
+              Source: {artist.source ?? "—"} · Added {formatDate(artist.createdAt)} · Spotify refreshed{" "}
+              {artist.lastSpotifyRefreshAt ? formatDate(artist.lastSpotifyRefreshAt) : "never"}
             </p>
           </div>
         </div>
@@ -114,6 +117,12 @@ export default async function ArtistProfile({ params }: { params: Promise<{ id: 
           {artist.recommendedAction ?? "Recalculate to generate."}
         </p>
       </div>
+
+      {latestScore && latestScore.totalScore < PRIORITY_CHART_MIN && (
+        <div className="card p-4 border-zinc-700/50 text-sm text-zinc-400">
+          Not on the Priority Chart — score is {latestScore.totalScore} (threshold is {PRIORITY_CHART_MIN}).
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
