@@ -49,65 +49,38 @@ Further Questions and Thinking
 
 what other data sources can we use? Web of social connection between artist managers as a proxy for artist success
 
-the value is what you don't show, we want to have a high threshold here
+Notes on the Product Scope: 
 
-we are building a research a&r team, they are the people who deliver a report that they show in a weekly research meeting that the creative a&r use to then reach out 
+There is a lot of value in what we don't show, we want to have a high threshold for showing a candidate to a user.
+The specific problem we want to solve is that we are building a research a&r team.
+The research team is the people who deliver a report that they show in a weekly research meeting that the creative a&r (the sort of cooler kids who have the connections) use to then reach out. 
+One such task is: an automation that makes the weekly report for you. it's just there for user in their email.
+In the moment, it will click the reach out button for you and it will schedule a call for you, the agent CANNOT sound like an AI.
+We are pitching them on "our service is cheaper" the problem with audio similarity metrics the stuff that tends to cut through at a musical level tends not to be 80% rihanna
+The music is not really that important anymore anyway -- what is more important is how the artist is connecting with their fans and their brand and their image 
+Our alpha is artist engagement metrics: off the top, reddit buzz? certain followers like specifically influencers and archive pages
 
-makes the weekly report for you, it's just there for you in your email
-
-in the moment, it will click the reach out button for you and it will schedule a call for you, the agent CANNOT sound like an AI.
-
-we need to automate the research team and the pipeline 
-
-we need a stateful workflow for each of these tasks
-
-build the stateful workflow for the a&r research and a stateful workflow for the tasks
-
-we are pitching them on "our service is cheaper" the problem with audio similarity metrics the stuff that tends to cut through at a musical level tends not to be 80% rihanna
-
-the music is not really that important anymore anyway
-
-what is more important is how the artist is connecting with their fans and their brand and their image 
-
+Implementation Notes
+We need a stateful workflow for each of these tasks build the stateful workflow for the a&r research
 50% of the music uploaded to DSPs today is AI that is text to music we need to be able to filter out AI music
-
-are we able to make them the weekly slideshows 
-
-we care less about the audio parser, leave that to the AI, if there was a way to parse expensive audio equipment from the song -- e.g. audio quality which may validate the thesis: does the artist care about the music they are producing? is it that good? 
-
-artist engagement metrics
-
-reddit buzz? certain followers like specifically influencers and archive pages
-
-don't scrape just volume, scrape influencer volume
-
-make a graph of influencer follows
-
-artist engaging with their community 
+We care less about the audio parser, leave that to the AI, if there was a way to parse expensive audio equipment from the song -- e.g. audio quality which may validate the thesis: does the artist care about the music they are producing? is it that good? 
+Don't scrape just volume, scrape influencer volume
+make a graph of influencer follows and artist engaging with their community 
 
 the AI does the scheduling and choose who you reach out to 
 
-so if there are 50 a&rs following it already, then it is late
-
-the discovery process has a time component
-
+If there are 50 a&rs following it already, then it is late --the discovery process has a time component
 we care not about just who they follow but who has NEW AR followers recently
-
 who is accruing AR followers
 
+
 for the beta release we will need to containerize it and make it encrypted so that people can download it and use it and gauge interest
-
 sometime artists will have "email" or "contact" in their Instagram bio and we can talk to them from there
-
 otherwise there are two options
-
 we can go to this site called roster which we cannot hack probably
-
 otherwise we can see that someone on their team to do an intro
-
 regardless we need a universe of a&rs and artists
-
-we need bot accounts to follow them to get access to private accounts with bots
+we need bot accounts to follow them to get access to private accounts with bots to build the people graph
 
 
 
