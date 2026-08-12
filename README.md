@@ -122,6 +122,11 @@ a Codex agent one at a time.
 6. **Move to the cloud + logins.** Switch the database from the local file
    (SQLite) to a hosted one (Postgres/Supabase) and add user accounts so a team
    can use it together and jobs can run automatically.
+7. **Audio parser + SAE-driven embedding disentanglement.** Parse artist audio
+   into an embedding space and train a Sparse Autoencoder (SAE) to isolate
+   controllable musical factors (structure, timbre, etc.). The UPF paper
+   "Evaluating Disentangled Representations for Controllable Music Generation"
+   provides the evaluation framework for this.
 
 ## TODO checklist
 
@@ -137,14 +142,14 @@ Format: `[ ]` = not done, `[x]` = done.
 - [ ] After a week, look at whether the scores match your gut. Note what feels off.
 
 ### Small code improvements (good starter tasks for a Codex agent)
-- [ ] Add a **"last refreshed from Spotify" timestamp** on the artist profile so
+- [x] Add a **"last refreshed from Spotify" timestamp** on the artist profile so
       you know how fresh the numbers are.
 - [ ] Add a **CSV export** button (opposite of the existing CSV import).
 - [ ] Let the user **archive** an artist from the database table, not just the
       profile page.
-- [ ] Show the **artist's popularity (0–100)** from Spotify on the profile (we
+- [x] Show the **artist's popularity (0–100)** from Spotify on the profile (we
       already fetch it; it's just not displayed yet).
-- [ ] Add a simple **"why is this artist not on the Priority Chart?"** note that
+- [x] Add a simple **"why is this artist not on the Priority Chart?"** note that
       explains they're below the score-60 cutoff.
 
 ### Bigger tasks (plan before starting)
@@ -152,6 +157,14 @@ Format: `[ ]` = not done, `[x]` = done.
 - [ ] Build the separate TikTok/Instagram data tool (item 2 above).
 - [ ] Add daily email notifications (item 3 above).
 - [ ] Build the calendar view (item 4 above).
+- [ ] Add **contact discovery**: find public contact info (email, booking/management,
+      label) from artist websites, social bios, and music-industry sources.
+- [ ] Improve **signed/unsigned evidence aggregation** from public sources
+      (P/C lines, distributor metadata, press mentions) instead of relying on a
+      binary oracle.
+- [ ] Build an **audio parser + SAE module** that embeds artist audio and
+      disentangles latent factors (structure, timbre, etc.) using a Sparse
+      Autoencoder, following the UPF disentanglement evaluation framework.
 
 ### Reference: CSV import columns
 When importing leads from a spreadsheet, use these column headers:
