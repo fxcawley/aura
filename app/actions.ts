@@ -183,7 +183,8 @@ export async function refreshSpotify(artistId: string): Promise<{ ok: boolean; m
     revalidatePath(`/artists/${artistId}`);
     revalidatePath("/");
     if (!r.ok) return { ok: false, message: r.reason ?? "Refresh failed." };
-    return { ok: true, message: `Updated: ${r.followers?.toLocaleString()} followers, ${r.tracks} top tracks.` };
+    const followerText = r.followers != null ? `${r.followers.toLocaleString()} followers` : "no follower data";
+    return { ok: true, message: `Refreshed from Spotify (${followerText}, ${r.tracks ?? 0} top tracks).` };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Spotify refresh error." };
   }

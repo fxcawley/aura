@@ -67,7 +67,9 @@ async function getToken(): Promise<string> {
   return cachedToken.token;
 }
 
-async function api<T>(path: string): Promise<T> {
+export class SpotifyApiError extends Error {}
+
+async function api<T>(path: string, { optional = false }: { optional?: boolean } = {}): Promise<T> {
   const token = await getToken();
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -76,7 +78,11 @@ async function api<T>(path: string): Promise<T> {
     cachedToken = null; // force refresh next call
   }
   if (!res.ok) {
-    throw new Error(`Spotify API ${path} failed: ${res.status} ${await res.text()}`);
+    if (optional && (res.status === 403 || res.status === 404)) {
+      // Some apps / creds don't have access to top tracks. Don't crash the whole refresh.
+      return null as T;
+    }
+    throw new SpotifyApiError(`Spotify API ${path} failed: ${res.status} ${await res.text()}`);
   }
   return (await res.json()) as T;
 }
@@ -97,34 +103,37 @@ export async function getArtist(id: string): Promise<SpotifyArtist> {
   const a = await api<{
     id: string;
     name: string;
-    followers: { total: number };
-    popularity: number;
-    genres: string[];
-    images: { url: string }[];
-    external_urls: { spotify: string };
+    followers?: { total?: number };
+    popularity?: number;
+    genres?: string[];
+    images?: { url: string }[];
+    external_urls?: { spotify?: string };
   }>(`/artists/${id}`);
   return {
     id: a.id,
     name: a.name,
-    followers: a.followers.total,
-    popularity: a.popularity,
-    genres: a.genres,
+    followers: a.followers?.total ?? 0,
+    popularity: a.popularity ?? 0,
+    genres: a.genres ?? [],
     imageUrl: a.images?.[0]?.url,
-    url: a.external_urls.spotify,
+    url: a.external_urls?.spotify ?? `https://open.spotify.com/artist/${a.id}`,
   };
 }
 
 export async function getArtistTopTracks(id: string, market = "US"): Promise<SpotifyTrack[]> {
-  const data = await api<{
-    tracks: {
-      id: string;
-      name: string;
-      popularity: number;
-      external_urls: { spotify: string };
-      external_ids?: { isrc?: string };
-      album?: { release_date?: string };
-    }[];
-  }>(`/artists/${id}/top-tracks?market=${market}`);
+  const data = await api<
+    {
+      tracks: {
+        id: string;
+        name: string;
+        popularity: number;
+        external_urls: { spotify: string };
+        external_ids?: { isrc?: string };
+        album?: { release_date?: string };
+      }[];
+    } | null
+  >(`/artists/${id}/top-tracks?market=${market}`, { optional: true });
+  if (!data) return [];
   return data.tracks.map((t) => ({
     id: t.id,
     name: t.name,

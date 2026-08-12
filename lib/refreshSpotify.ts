@@ -22,10 +22,12 @@ export async function refreshArtistFromSpotify(artistId: string): Promise<Spotif
   const day = startOfUtcDay();
 
   // Only touch followers so manual monthlyListeners/catalogStreams are preserved.
+  // If the API is restricted and returns 0, don't overwrite an existing manual value.
+  const followers = pull.artist.followers > 0 ? pull.artist.followers : undefined;
   await prisma.metricSnapshot.upsert({
     where: { artistId_platform_snapshotDate: { artistId, platform: "SPOTIFY", snapshotDate: day } },
-    create: { artistId, platform: "SPOTIFY", snapshotDate: day, followers: pull.artist.followers },
-    update: { followers: pull.artist.followers },
+    create: { artistId, platform: "SPOTIFY", snapshotDate: day, followers },
+    update: followers !== undefined ? { followers } : {},
   });
 
   // Fill genre / image only if not already set (don't clobber manual edits).
@@ -58,5 +60,5 @@ export async function refreshArtistFromSpotify(artistId: string): Promise<Spotif
   }
 
   await recalcArtist(artistId).catch(() => {});
-  return { ok: true, followers: pull.artist.followers, tracks: pull.tracks.length };
+  return { ok: true, followers, tracks: pull.tracks.length };
 }

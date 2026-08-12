@@ -16,7 +16,7 @@ async function main() {
   }
 
   // Default: Clairo (indie artist) — replace with any artist URL/ID.
-  const input = process.argv[2] || "https://open.spotify.com/artist/3l0CmX0FuQjFxr8Sk7Vqto";
+  const input = process.argv[2] || "https://open.spotify.com/artist/3l0CmX0FuQjFxr8SK7Vqag";
   const id = extractSpotifyArtistId(input);
   if (!id) {
     console.error(`Could not parse an artist ID from "${input}"`);
@@ -33,6 +33,10 @@ async function main() {
   console.log(`Genres:      ${artist.genres.join(", ") || "—"}`);
   console.log(`Top tracks:  ${tracks.length}`);
   tracks.slice(0, 5).forEach((t) => console.log(`   ${t.popularity.toString().padStart(3)}  ${t.name}`));
+  if (artist.followers === 0 && artist.popularity === 0) {
+    console.log("\nNote: Spotify only returned basic metadata for this app.");
+    console.log("Followers, popularity, genres, and top tracks are not available with these credentials.");
+  }
   console.log("======================\n");
 }
 
