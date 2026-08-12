@@ -179,6 +179,29 @@ These thresholds are starting points. After a week of real data, tune them in
    `DailyScore`.
 5. **AI helpers.** Generate artist backstory, explain growth drivers, and suggest
    next actions from the collected signals.
+6. **Audio parser + SAE disentanglement.** Parse artist audio into an embedding
+   space and train a Sparse Autoencoder (SAE) to isolate controllable musical
+   factors (structure, timbre, etc.). Evaluate using informativeness,
+   equivariance, invariance, and disentanglement probes (see UPF paper).
+
+## Audio Understanding Module (SAE)
+
+A future component that ingests artist audio (e.g., Spotify 30s previews, uploaded
+files, or YouTube audio) and produces:
+
+1. **Track embeddings** from a pre-trained music audio model (e.g., a structure–
+   timbre disentangled autoencoder, CLAP, or Jukebox-style model).
+2. **Sparse, interpretable features** via a Sparse Autoencoder (SAE) trained on
+   those embeddings, exposing musical concepts such as genre, instrumentation,
+   tempo, and timbre.
+3. **Evaluation probes** for informativeness, equivariance, invariance, and
+   disentanglement, following the UPF paper framework.
+4. **A&R-facing outputs:** "sounds like" similarity search, sonic fingerprint
+   comparisons, and controllable audio generation for A&R pitching.
+
+This is a GPU-heavy R&D module and should live in a separate service that writes
+results back into the main `Track` / `AudioEmbedding` tables via the same queue
+or API used by other scrapers.
 
 ## Extending the System
 
