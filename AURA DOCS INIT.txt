@@ -1,40 +1,53 @@
-Summarize the pushes from jared douggall recently. he said he cracked the spotify API request problem. Is that
-  true? he gave it a list of editorial playlists and pulled all of the artists from the playlists with deduplication
+TODOs 
 
-  first he sorted them made sure if they were signed or unsigned, every release at the bottom the p line or the c
-  line has some line explaining the copyright
+1. Verify Jared's work 
 
-  he has a list of excluding terms to narrow the artists pulled by ignoring signed artists
+Summarize the pushes from jared douggall recently. he said he cracked the spotify API request problem. Is that true? he gave it a list of editorial playlists and pulled all of the artists from the playlists with deduplication
 
-  so we need to fine tune who is signed and who isn't
+first he sorted them made sure if they were signed or unsigned, every release at the bottom the p line or the c line has some line explaining the copyright
 
-  so that was the first thing, and then we were able to pull stream counts because spotify won't give you a stream
-  graph over time, it will instead give you the streams every day, so if you scrape it every day and find the stream
-  velocity and so on
+he has a list of excluding terms to narrow the artists pulled by ignoring signed artists
 
-people go viral on tik tok all the time, so the spotify scraper validates the TikTok virality. spotify is the validator and TikTok and Instagram are just auxillary
+so we need to fine tune who is signed and who isn't
 
-TikTok is the first signal 
+so that was the first thing, and then we were able to pull stream counts because spotify won't give you a stream
+graph over time, it will instead give you the streams every day, so if you scrape it every day and find the stream
+velocity and so on
 
-artist discovery from a fan perspective is as follows: the top of the funnel is TikTok then spotify then Instagram <-- validate this
+2. Implementation Notes
 
+We need to get the spotify stuff down ASAP so that we can start persisting data
+
+What do the people at andrson use-- can we hack the existing stuff?
+
+Maybe their stuff is not worth it, it is a music discovery tool that embeds the music to a semantic text explanation.
+
+Technical Notes on Discovery at Large
+
+Notes on TikTok
+TikTok is the earliest signal 
 TikTok has wide but NOT deep engagement
+People go viral on tik tok all the time for reasons that are not always music related
 
-spotify has deeper engagement/Instagram is keeping up with the artist and to the show and buying merch
+Notes on Spotify 
+Spotify metrics are more meaningful with respect to the projected success of the music
+(what is projected success?)
 
-first two layers are digital, the digital ones are fans, the next are the superfans who actually show up in person and spend money 
+Notes on Instagram
+Instagram is keeping up with the artist and to the show and buying merch
 
-if the TikTok doesn't translate to streams it's worthless (what about bot farms posting sounds to promote music along with AI generated tit pics)
+Notes on the three platforms working together
+The platforms work together in a multi layered filter, or funnel, where top of the funnel is TikTok then Spotify, Instagram <-- this must be validated
+The layers of the sieve are as follows: the first two layers are digital, the digital ones are fans, the next are the superfans who actually show up in person and spend money 
 
-before the data is a pure TikTok scraper
+if the TikTok doesn't translate to streams it's worthless 
+(what about bot farms posting sounds to promote music along with AI generated tit pics, business idea, somewhat related)
 
-so these scores will be a part of the objective function
+The company "Before the data" is a pure TikTok scraper
 
-what other data sources can we use? 
+Further Questions and Thinking
 
-we need to get the spotify stuff down ASAP so that we can start persisting data
-
-what do the people at andrson use can we hack the existing stuff?
+what other data sources can we use? Web of social connection between artist managers as a proxy for artist success
 
 the value is what you don't show, we want to have a high threshold here
 
@@ -43,8 +56,6 @@ we are building a research a&r team, they are the people who deliver a report th
 makes the weekly report for you, it's just there for you in your email
 
 in the moment, it will click the reach out button for you and it will schedule a call for you, the agent CANNOT sound like an AI.
-
-so we sort of need iKonX as well to be able to reach out to the artist and do the deal
 
 we need to automate the research team and the pipeline 
 
