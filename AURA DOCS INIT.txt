@@ -1,0 +1,105 @@
+Summarize the pushes from jared douggall recently. he said he cracked the spotify API request problem. Is that
+  true? he gave it a list of editorial playlists and pulled all of the artists from the playlists with deduplication
+
+  first he sorted them made sure if they were signed or unsigned, every release at the bottom the p line or the c
+  line has some line explaining the copyright
+
+  he has a list of excluding terms to narrow the artists pulled by ignoring signed artists
+
+  so we need to fine tune who is signed and who isn't
+
+  so that was the first thing, and then we were able to pull stream counts because spotify won't give you a stream
+  graph over time, it will instead give you the streams every day, so if you scrape it every day and find the stream
+  velocity and so on
+
+people go viral on tik tok all the time, so the spotify scraper validates the TikTok virality. spotify is the validator and TikTok and Instagram are just auxillary
+
+TikTok is the first signal 
+
+artist discovery from a fan perspective is as follows: the top of the funnel is TikTok then spotify then Instagram <-- validate this
+
+TikTok has wide but NOT deep engagement
+
+spotify has deeper engagement/Instagram is keeping up with the artist and to the show and buying merch
+
+first two layers are digital, the digital ones are fans, the next are the superfans who actually show up in person and spend money 
+
+if the TikTok doesn't translate to streams it's worthless (what about bot farms posting sounds to promote music along with AI generated tit pics)
+
+before the data is a pure TikTok scraper
+
+so these scores will be a part of the objective function
+
+what other data sources can we use? 
+
+we need to get the spotify stuff down ASAP so that we can start persisting data
+
+what do the people at andrson use can we hack the existing stuff?
+
+the value is what you don't show, we want to have a high threshold here
+
+we are building a research a&r team, they are the people who deliver a report that they show in a weekly research meeting that the creative a&r use to then reach out 
+
+makes the weekly report for you, it's just there for you in your email
+
+in the moment, it will click the reach out button for you and it will schedule a call for you, the agent CANNOT sound like an AI.
+
+so we sort of need iKonX as well to be able to reach out to the artist and do the deal
+
+we need to automate the research team and the pipeline 
+
+we need a stateful workflow for each of these tasks
+
+build the stateful workflow for the a&r research and a stateful workflow for the tasks
+
+we are pitching them on "our service is cheaper" the problem with audio similarity metrics the stuff that tends to cut through at a musical level tends not to be 80% rihanna
+
+the music is not really that important anymore anyway
+
+what is more important is how the artist is connecting with their fans and their brand and their image 
+
+50% of the music uploaded to DSPs today is AI that is text to music we need to be able to filter out AI music
+
+are we able to make them the weekly slideshows 
+
+we care less about the audio parser, leave that to the AI, if there was a way to parse expensive audio equipment from the song -- e.g. audio quality which may validate the thesis: does the artist care about the music they are producing? is it that good? 
+
+artist engagement metrics
+
+reddit buzz? certain followers like specifically influencers and archive pages
+
+don't scrape just volume, scrape influencer volume
+
+make a graph of influencer follows
+
+artist engaging with their community 
+
+the AI does the scheduling and choose who you reach out to 
+
+so if there are 50 a&rs following it already, then it is late
+
+the discovery process has a time component
+
+we care not about just who they follow but who has NEW AR followers recently
+
+who is accruing AR followers
+
+for the beta release we will need to containerize it and make it encrypted so that people can download it and use it and gauge interest
+
+sometime artists will have "email" or "contact" in their Instagram bio and we can talk to them from there
+
+otherwise there are two options
+
+we can go to this site called roster which we cannot hack probably
+
+otherwise we can see that someone on their team to do an intro
+
+regardless we need a universe of a&rs and artists
+
+we need bot accounts to follow them to get access to private accounts with bots
+
+
+
+
+
+
