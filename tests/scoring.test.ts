@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeScore, scoreSpotify, scoreTiktok } from "../lib/scoring";
+import { computeScore, scoreSpotify, scoreTiktok } from "@aura/core/scoring";
 
 test("marks a score provisional when platforms are missing", () => {
   const result = computeScore({

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createArtist } from "@/app/actions";
-import { ARTIST_STATUS, UNSIGNED_STATUS } from "@/lib/constants";
+import { ARTIST_STATUS, UNSIGNED_STATUS } from "@aura/core/constants";
 
 export default function NewArtistPage() {
   async function action(formData: FormData) {

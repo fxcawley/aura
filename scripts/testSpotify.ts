@@ -1,7 +1,7 @@
 // Verify Spotify API creds + connectivity. Run:
 //   npm run test:spotify -- <spotify artist url or id>
 // Defaults to a well-known artist if none provided.
-import { getArtist, getArtistTopTracks, extractSpotifyArtistId, isSpotifyConfigured } from "../lib/spotify";
+import { getArtist, getArtistTopTracks, extractSpotifyArtistId, isSpotifyConfigured } from "../apps/web/lib/spotify";
 
 async function main() {
   try {

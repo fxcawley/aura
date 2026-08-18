@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   googleDocHtmlExportUrl,
   parseSpotifyPlaylistRegistry,
-} from "../lib/discovery/spotifyPlaylistRegistry";
+} from "../apps/web/lib/discovery/spotifyPlaylistRegistry";
 
 test("converts a shared Google Doc URL to its HTML export URL", () => {
   assert.equal(

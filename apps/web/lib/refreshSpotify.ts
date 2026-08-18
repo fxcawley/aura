@@ -1,9 +1,9 @@
 // Fetch real Spotify data for an artist and persist it, then recalc score.
 // Used by the profile "Refresh from Spotify" button and the daily job.
 import { prisma } from "./prisma";
-import { startOfUtcDay } from "./date";
+import { startOfUtcDay } from "@aura/core/date";
 import { recalcArtist } from "./engine";
-import { pullSpotify } from "../scrapers/spotify";
+import { pullSpotify } from "./scrapers/spotify";
 
 export interface SpotifyRefreshResult {
   ok: boolean;

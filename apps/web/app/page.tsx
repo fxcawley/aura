@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { PRIORITY_CHART_MIN } from "@/lib/constants";
+import { PRIORITY_CHART_MIN } from "@aura/core/constants";
 import { ScoreBadge, StatusBadge, UnsignedBadge } from "@/components/badges";
-import { formatDate, startOfUtcDay, addDays } from "@/lib/date";
+import { formatDate, startOfUtcDay, addDays } from "@aura/core/date";
 import { markAlertRead, recalcEveryone } from "@/app/actions";
 
 export const dynamic = "force-dynamic";

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { ARTIST_STATUS } from "@/lib/constants";
+import { ARTIST_STATUS } from "@aura/core/constants";
 import { ScoreBadge, StatusBadge, UnsignedBadge } from "@/components/badges";
-import { formatDate } from "@/lib/date";
+import { formatDate } from "@aura/core/date";
 import { archiveArtist } from "@/app/actions";
 
 export const dynamic = "force-dynamic";

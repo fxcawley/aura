@@ -1,13 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSpotifyPlaylistEmbed, SpotifyPlaylistSnapshot } from "../lib/discovery/spotifyEmbed";
-import { parseSpotifyTrackPage, SpotifyTrackPageData } from "../lib/discovery/spotifyTrackPage";
+import { parseSpotifyPlaylistEmbed, SpotifyPlaylistSnapshot } from "../apps/web/lib/discovery/spotifyEmbed";
+import { parseSpotifyTrackPage, SpotifyTrackPageData } from "../apps/web/lib/discovery/spotifyTrackPage";
 import {
   googleDocHtmlExportUrl,
   parseSpotifyPlaylistRegistry,
   SpotifyPlaylistRegistryEntry,
-} from "../lib/discovery/spotifyPlaylistRegistry";
+} from "../apps/web/lib/discovery/spotifyPlaylistRegistry";
 
 const PLAYLIST_DOC =
   "https://docs.google.com/document/d/1EnzaxywZfcK8-uvaUhpg5uyWwEtvSnTK_PdALdOB5ic/edit";

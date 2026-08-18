@@ -1,0 +1,12 @@
+{
+  "name": "@aura/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./anomaly": "./src/anomaly.ts",
+    "./constants": "./src/constants.ts",
+    "./date": "./src/date.ts",
+    "./scoring": "./src/scoring.ts"
+  }
+}

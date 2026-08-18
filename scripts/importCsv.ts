@@ -3,7 +3,7 @@
 //   artist_name,spotify_url,tiktok_url,instagram_url,youtube_url,genre,location,status,notes,source
 import { readFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
-import { recalcArtist } from "../lib/engine";
+import { recalcArtist } from "../apps/web/lib/engine";
 
 const prisma = new PrismaClient();
 

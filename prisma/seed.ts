@@ -1,8 +1,8 @@
 // Seed sample artists with a week of metric history so charts and scoring
 // have something to show immediately. Run: npm run seed
 import { PrismaClient } from "@prisma/client";
-import { startOfUtcDay, addDays } from "../lib/date";
-import { recalcArtist } from "../lib/engine";
+import { startOfUtcDay, addDays } from "@aura/core/date";
+import { recalcArtist } from "../apps/web/lib/engine";
 
 const prisma = new PrismaClient();
 

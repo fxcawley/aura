@@ -1,4 +1,4 @@
-import { syncSpotifyPlaylistRegistry } from "../lib/discovery/spotifyPlaylistRegistry";
+import { syncSpotifyPlaylistRegistry } from "../apps/web/lib/discovery/spotifyPlaylistRegistry";
 
 const DEFAULT_PLAYLIST_DOC =
   "https://docs.google.com/document/d/1EnzaxywZfcK8-uvaUhpg5uyWwEtvSnTK_PdALdOB5ic/edit";

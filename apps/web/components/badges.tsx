@@ -1,4 +1,4 @@
-import { tierForScore } from "@/lib/constants";
+import { tierForScore } from "@aura/core/constants";
 
 const STATUS_COLORS: Record<string, string> = {
   NEW_LEAD: "bg-sky-500/15 text-sky-300",

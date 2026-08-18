@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { startOfUtcDay, formatDate } from "@/lib/date";
+import { startOfUtcDay, formatDate } from "@aura/core/date";
 import { recalcEveryone } from "@/app/actions";
 import { StatusBadge } from "@/components/badges";
 

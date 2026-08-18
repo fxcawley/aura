@@ -4,11 +4,11 @@
 // 3) Mark stale artists (below threshold for 30 consecutive days)
 // 4) Print a summary
 import { PrismaClient } from "@prisma/client";
-import { startOfUtcDay, addDays } from "../lib/date";
-import { recalcAll } from "../lib/engine";
-import { PRIORITY_CHART_MIN } from "../lib/constants";
-import { isSpotifyConfigured } from "../lib/spotify";
-import { refreshArtistFromSpotify } from "../lib/refreshSpotify";
+import { startOfUtcDay, addDays } from "@aura/core/date";
+import { recalcAll } from "../apps/web/lib/engine";
+import { PRIORITY_CHART_MIN } from "@aura/core/constants";
+import { isSpotifyConfigured } from "../apps/web/lib/spotify";
+import { refreshArtistFromSpotify } from "../apps/web/lib/refreshSpotify";
 
 const prisma = new PrismaClient();
 

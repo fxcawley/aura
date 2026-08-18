@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { formatDate } from "@/lib/date";
+import { formatDate } from "@aura/core/date";
 import { ingestSpotifyPlaylist } from "@/lib/discovery/ingestSpotifyPlaylist";
 
 export const dynamic = "force-dynamic";

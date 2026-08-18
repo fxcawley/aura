@@ -10,7 +10,7 @@ import {
   isSpotifyConfigured,
   SpotifyArtist,
   SpotifyTrack,
-} from "../lib/spotify";
+} from "../spotify";
 import type { ScrapedArtistMetrics } from "./mock";
 
 export interface SpotifyPull {

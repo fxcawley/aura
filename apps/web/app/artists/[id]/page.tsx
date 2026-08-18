@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { formatDate } from "@/lib/date";
+import { formatDate } from "@aura/core/date";
 import { ScoreBadge } from "@/components/badges";
-import { PRIORITY_CHART_MIN } from "@/lib/constants";
+import { PRIORITY_CHART_MIN } from "@aura/core/constants";
 import { ArtistControls } from "@/components/ArtistControls";
 import { SpotifyRefreshButton } from "@/components/SpotifyRefreshButton";
 import { MetricChart, ChartPoint } from "@/components/MetricChart";

@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ARTIST_STATUS, UNSIGNED_STATUS } from "@/lib/constants";
+import { ARTIST_STATUS, UNSIGNED_STATUS } from "@aura/core/constants";
 import {
   updateArtistStatus,
   updateUnsignedStatus,

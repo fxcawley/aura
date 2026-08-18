@@ -3,10 +3,10 @@
 // a DailyScore, updates the artist, and generates alerts.
 
 import { prisma } from "./prisma";
-import { startOfUtcDay, addDays } from "./date";
-import { computeScore, PlatformMetrics, TrackDelta } from "./scoring";
-import { recommendedActionForScore, PRIORITY_CHART_MIN } from "./constants";
-import { detectBreakout } from "./anomaly";
+import { startOfUtcDay, addDays } from "@aura/core/date";
+import { computeScore, PlatformMetrics, TrackDelta } from "@aura/core/scoring";
+import { recommendedActionForScore, PRIORITY_CHART_MIN } from "@aura/core/constants";
+import { detectBreakoutForArtist } from "./anomaly";
 
 function toMetrics(row: {
   followers: number | null;
@@ -165,7 +165,7 @@ export async function recalcArtist(artistId: string, day = startOfUtcDay()): Pro
   }
 
   // Breakout anomaly: platform-level growth that may not be fully reflected in the headline score yet.
-  const anomaly = await detectBreakout(artistId, day);
+  const anomaly = await detectBreakoutForArtist(artistId, day);
   if (anomaly.isAnomaly) {
     await prisma.alert.create({
       data: {

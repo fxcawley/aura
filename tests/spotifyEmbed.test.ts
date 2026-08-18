@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   extractSpotifyPlaylistId,
   parseSpotifyPlaylistEmbed,
-} from "../lib/discovery/spotifyEmbed";
+} from "../apps/web/lib/discovery/spotifyEmbed";
 
 test("extracts playlist IDs from public and embed URLs", () => {
   assert.equal(

@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  transpilePackages: ["@aura/core"],
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**" }],
   },

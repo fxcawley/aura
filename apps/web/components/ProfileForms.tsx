@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useTransition } from "react";
-import { PLATFORM, SIGNAL_TYPE } from "@/lib/constants";
+import { PLATFORM, SIGNAL_TYPE } from "@aura/core/constants";
 import { addNote, addContact, addLink, addSignal, saveMetricSnapshot } from "@/app/actions";
 
 const PLATFORM_FIELDS: Record<string, { key: string; label: string }[]> = {

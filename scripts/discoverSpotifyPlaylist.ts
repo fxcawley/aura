@@ -1,5 +1,5 @@
-import { prisma } from "../lib/prisma";
-import { ingestSpotifyPlaylist } from "../lib/discovery/ingestSpotifyPlaylist";
+import { prisma } from "../apps/web/lib/prisma";
+import { ingestSpotifyPlaylist } from "../apps/web/lib/discovery/ingestSpotifyPlaylist";
 
 async function main() {
   const input = process.argv[2];

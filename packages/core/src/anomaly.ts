@@ -9,18 +9,54 @@
 // z-scores. More sophisticated models (ARIMA, changepoint detection, cohort
 // percentiles) can be swapped in here without touching the rest of the app.
 
-import { prisma } from "./prisma";
-import { startOfUtcDay, addDays } from "./date";
-
 export interface AnomalyResult {
   score: number; // 0-100 composite breakout score
   isAnomaly: boolean;
   reasons: string[];
 }
 
-const ANALYSIS_WINDOW_DAYS = 14;
+export interface BreakoutScore {
+  scoreDate: Date;
+  totalScore: number;
+}
+
+export interface BreakoutMetric {
+  platform: string;
+  snapshotDate: Date;
+  followers: number | null;
+  monthlyListeners: number | null;
+  totalLikes: number | null;
+  avgRecentPostViews: number | null;
+  ugcCreates: number | null;
+  catalogStreams: number | null;
+}
+
+export interface BreakoutTrackSnapshot {
+  snapshotDate: Date;
+  streams: number | null;
+}
+
+export interface BreakoutTrack {
+  name: string;
+  snapshots: BreakoutTrackSnapshot[];
+}
+
+export interface BreakoutInput {
+  scores: BreakoutScore[];
+  metrics: BreakoutMetric[];
+  tracks: BreakoutTrack[];
+}
+
 const RECENT_WINDOW_DAYS = 3;
 const BREAKOUT_THRESHOLD = 70;
+
+type MetricField =
+  | "followers"
+  | "monthlyListeners"
+  | "totalLikes"
+  | "avgRecentPostViews"
+  | "ugcCreates"
+  | "catalogStreams";
 
 function median(values: number[]): number {
   if (values.length === 0) return 0;
@@ -64,31 +100,7 @@ function latestAndBaseline(rows: { value: number; date: Date }[]): { latest: num
   return { latest, baseline };
 }
 
-export async function detectBreakout(
-  artistId: string,
-  day = startOfUtcDay()
-): Promise<AnomalyResult> {
-  const start = addDays(day, -(ANALYSIS_WINDOW_DAYS - 1));
-  const [scores, metrics, tracks] = await Promise.all([
-    prisma.dailyScore.findMany({
-      where: { artistId, scoreDate: { gte: start, lte: day } },
-      orderBy: { scoreDate: "asc" },
-    }),
-    prisma.metricSnapshot.findMany({
-      where: { artistId, snapshotDate: { gte: start, lte: day } },
-      orderBy: { snapshotDate: "asc" },
-    }),
-    prisma.track.findMany({
-      where: { artistId },
-      include: {
-        snapshots: {
-          where: { snapshotDate: { gte: start, lte: day } },
-          orderBy: { snapshotDate: "asc" },
-        },
-      },
-    }),
-  ]);
-
+export function detectBreakout({ scores, metrics, tracks }: BreakoutInput): AnomalyResult {
   const reasons: string[] = [];
   let score = 0;
 
@@ -109,7 +121,7 @@ export async function detectBreakout(
   }
 
   // 2) Per-platform metric explosions (followers, likes, views, UGC creates, streams).
-  const metricFields: { key: keyof typeof metrics[0]; label: string; platform: string; minAbs: number }[] = [
+  const metricFields: { key: MetricField; label: string; platform: string; minAbs: number }[] = [
     { key: "followers", label: "followers", platform: "SPOTIFY", minAbs: 500 },
     { key: "monthlyListeners", label: "monthly listeners", platform: "SPOTIFY", minAbs: 1000 },
     { key: "followers", label: "followers", platform: "TIKTOK", minAbs: 1000 },
@@ -123,7 +135,7 @@ export async function detectBreakout(
 
   for (const { key, label, platform, minAbs } of metricFields) {
     const rows = metrics
-      .filter((m) => m.platform === platform && m[key] != null && (m[key] as number) > 0)
+      .filter((m) => m.platform === platform && m[key] != null && m[key] > 0)
       .map((m) => ({ value: m[key] as number, date: m.snapshotDate }));
     const result = latestAndBaseline(rows);
     if (!result) continue;
@@ -138,7 +150,7 @@ export async function detectBreakout(
   // 3) Track-level stream spikes.
   for (const track of tracks) {
     const rows = track.snapshots
-      .filter((s): s is typeof track.snapshots[0] & { streams: number } => s.streams != null && s.streams > 0)
+      .filter((s): s is BreakoutTrackSnapshot & { streams: number } => s.streams != null && s.streams > 0)
       .map((s) => ({ value: s.streams, date: s.snapshotDate }));
     const result = latestAndBaseline(rows);
     if (!result) continue;
