@@ -25,6 +25,7 @@
     "apps/web/**/*.ts",
     "apps/web/**/*.tsx",
     "packages/core/src/**/*.ts",
+    "packages/core/test/**/*.ts",
     "jobs/**/*.ts",
     "packages/db/prisma/**/*.ts",
     "packages/db/src/**/*.ts",

@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSpotifyPlaylistEmbed, SpotifyPlaylistSnapshot } from "../apps/web/lib/discovery/spotifyEmbed";
-import { parseSpotifyTrackPage, SpotifyTrackPageData } from "../apps/web/lib/discovery/spotifyTrackPage";
+import { parseSpotifyPlaylistEmbed, SpotifyPlaylistSnapshot } from "@aura/core/parsers/spotifyEmbed";
+import { parseSpotifyTrackPage, SpotifyTrackPageData } from "@aura/core/parsers/spotifyTrackPage";
 import {
   googleDocHtmlExportUrl,
   parseSpotifyPlaylistRegistry,

@@ -7,6 +7,9 @@
     "./anomaly": "./src/anomaly.ts",
     "./constants": "./src/constants.ts",
     "./date": "./src/date.ts",
-    "./scoring": "./src/scoring.ts"
+    "./scoring": "./src/scoring.ts",
+    "./parsers/errors": "./src/parsers/errors.ts",
+    "./parsers/spotifyEmbed": "./src/parsers/spotifyEmbed.ts",
+    "./parsers/spotifyTrackPage": "./src/parsers/spotifyTrackPage.ts"
   }
 }

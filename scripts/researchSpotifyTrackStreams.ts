@@ -1,8 +1,8 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSpotifyTrackPage, SpotifyTrackPageData } from "../apps/web/lib/discovery/spotifyTrackPage";
-import type { SpotifyPlaylistSnapshot } from "../apps/web/lib/discovery/spotifyEmbed";
+import { parseSpotifyTrackPage, SpotifyTrackPageData } from "@aura/core/parsers/spotifyTrackPage";
+import type { SpotifyPlaylistSnapshot } from "@aura/core/parsers/spotifyEmbed";
 
 const CLASSIFICATIONS = resolve("archive/research-2026-08/spotify-artist-classifications.csv");
 const CACHE = resolve("archive/research-2026-08/spotify-artist-classifications-cache.json");
