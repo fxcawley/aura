@@ -31,6 +31,10 @@ export default [
               message: "packages/core must not access Prisma directly.",
             },
             {
+              name: "@aura/db",
+              message: "packages/core must not access database adapters.",
+            },
+            {
               name: "fs",
               message: "packages/core must not access the filesystem.",
             },

@@ -1,0 +1,382 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UniverseState {
+  CANDIDATE
+  MONITORED
+  SUPPRESSED
+}
+
+enum Platform {
+  SPOTIFY
+  TIKTOK
+  INSTAGRAM
+  YOUTUBE
+  MUSICBRAINZ
+}
+
+enum IdentityMethod {
+  EXACT_ID
+  LINK_IN_BIO
+  NAME_MATCH
+  MANUAL
+}
+
+enum SuppressionReason {
+  ALREADY_SIGNED
+  OUTREACH_SENT
+  IN_CONVERSATION
+  PASSED
+  SNOOZED
+  NOT_AN_ARTIST
+  AI_GENERATED
+  DUPLICATE
+}
+
+enum ObservationSubjectType {
+  ARTIST
+  TRACK
+  SOCIAL_ACCOUNT
+  SOUND
+  POST
+}
+
+enum MetricValueKind {
+  COUNTER
+  GAUGE
+}
+
+enum SocialAccountKind {
+  ARTIST
+  AR
+  INFLUENCER
+  ARCHIVE
+  LABEL
+  MANAGER
+  PRESS
+  FAN
+  UNKNOWN
+}
+
+enum TastemakerTier {
+  T1_MAJOR_AR
+  T2_INDIE_AR
+  T3_MANAGER
+  T4_INFLUENCER
+  T5_ARCHIVE_PAGE
+  T6_PLAYLIST_CURATOR
+}
+
+enum SigningEvidenceKind {
+  SPOTIFY_COPYRIGHT
+  SPOTIFY_LABEL
+  YOUTUBE_PROVIDED_BY
+  MUSICBRAINZ_LABEL
+  PRESS_MENTION
+  ROSTER_PAGE
+  MANUAL
+}
+
+enum SigningVerdict {
+  MAJOR
+  INDIE_LABEL
+  SERVICES_DISTRIBUTOR
+  SELF_RELEASED
+  AMBIGUOUS
+}
+
+enum ContactChannel {
+  EMAIL
+  PHONE
+  IG_DM
+  MANAGEMENT_EMAIL
+  BOOKING_EMAIL
+  FORM
+}
+
+enum ContactOwnerRole {
+  ARTIST
+  MANAGER
+  BOOKING
+  LABEL
+  UNKNOWN
+}
+
+enum ContactSourceKind {
+  IG_BIO
+  LINK_IN_BIO
+  WEBSITE
+  YOUTUBE_ABOUT
+  BANDCAMP
+  MANUAL
+}
+
+enum CollectorRunStatus {
+  RUNNING
+  OK
+  PARTIAL
+  FAILED
+  BLOCKED
+}
+
+enum BlockSignal {
+  CAPTCHA
+  LOGIN_WALL
+  HTTP_429
+  HTTP_403
+  EMPTY_PAYLOAD
+  SHAPE_CHANGED
+}
+
+enum CollectorAccountStatus {
+  WARMING
+  HEALTHY
+  COOLDOWN
+  CHALLENGED
+  BANNED
+}
+
+enum CollectorAccountCapability {
+  PUBLIC_ONLY
+  FOLLOW_TO_ACCESS
+}
+
+model Artist {
+  id             String        @id @default(cuid())
+  displayName    String
+  normalizedName String        // for search only, NEVER a join key (D6)
+  countryCode    String?
+  primaryGenre   String?
+  universeState  UniverseState @default(CANDIDATE)
+  cohortId       String?       // FK Cohort, recomputed weekly
+  discoveredAt   DateTime      @default(now())
+  identities     ArtistIdentity[]
+  accounts       SocialAccount[]
+  evidence       SigningEvidence[]
+  contacts       ContactCandidate[]
+  scores         CandidateScore[]
+  suppressions   Suppression[]
+
+  @@index([universeState, cohortId])
+}
+
+model ArtistIdentity {
+  id         String         @id @default(cuid())
+  artistId   String
+  platform   Platform
+  externalId String         // Spotify artist ID, IG user pk, TikTok sec_uid
+  confidence Float          @default(1.0)
+  method     IdentityMethod
+  artist     Artist         @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@unique([platform, externalId]) // THE join key
+  @@index([artistId])
+}
+
+model Suppression {
+  id        String            @id @default(cuid())
+  artistId  String
+  reason    SuppressionReason
+  note      String?
+  createdBy String
+  expiresAt DateTime?         // null = permanent. SNOOZED sets this.
+  createdAt DateTime          @default(now())
+  artist    Artist            @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@index([artistId, expiresAt])
+}
+
+model Observation {
+  id          BigInt                 @id @default(autoincrement())
+  subjectType ObservationSubjectType // ARTIST|TRACK|SOCIAL_ACCOUNT|SOUND|POST
+  subjectId   String
+  platform    Platform
+  metric      String                 // see metric vocabulary below
+  valueNum    BigInt?
+  valueFloat  Float?
+  valueKind   MetricValueKind        // COUNTER (monotonic lifetime) | GAUGE (point-in-time)
+  observedAt  DateTime               // D5: time of NETWORK RESPONSE
+  runId       String
+  rawKey      String?                // object-store key of the raw payload
+  run         CollectorRun           @relation(fields: [runId], references: [id])
+
+  @@index([subjectType, subjectId, metric, observedAt])
+  @@index([runId])
+}
+
+model MetricDaily {
+  id          BigInt   @id @default(autoincrement())
+  subjectType ObservationSubjectType
+  subjectId   String
+  metric      String
+  day         DateTime // 00:00 UTC
+  value       BigInt?  // last observation in the day
+  delta1d     BigInt?  // COUNTER only; null if prior day missing
+  delta7d     BigInt?
+  velocity    Float?   // delta1d normalised per 24h of actual elapsed
+  accel       Float?   // velocity(d) - mean(velocity(d-7..d-1))
+  obsCount    Int      @default(0)
+  isImputed   Boolean  @default(false)
+
+  @@unique([subjectType, subjectId, metric, day])
+  @@index([metric, day])
+}
+
+model SocialAccount {
+  id          String            @id @default(cuid())
+  platform    Platform
+  externalId  String
+  handle      String
+  displayName String?
+  artistId    String?           // null if not an artist (A&R, influencer, fan)
+  kind        SocialAccountKind @default(UNKNOWN)
+  isPrivate   Boolean           @default(false)
+  isVerified  Boolean           @default(false)
+  followerCt  BigInt?
+  lastSeenAt  DateTime?
+  artist      Artist?           @relation(fields: [artistId], references: [id])
+  tastemaker  Tastemaker?
+
+  @@unique([platform, externalId])
+  @@index([kind])
+}
+
+model Tastemaker {
+  id         String          @id @default(cuid())
+  accountId  String          @unique
+  tier       TastemakerTier
+  weight     Float           // 0..1, hand-set per tier, tuned later
+  employer   String?         // "Capitol", "Interscope", "independent"
+  sourceNote String
+  verifiedBy String
+  account    SocialAccount   @relation(fields: [accountId], references: [id])
+}
+
+model FollowEdge {
+  id           BigInt   @id @default(autoincrement())
+  followerId   String   // SocialAccount.id — the A&R / influencer
+  followeeId   String   // SocialAccount.id — the artist
+  firstSeenAt  DateTime // when WE first observed the edge
+  lastSeenAt   DateTime
+  lostAt       DateTime? // set when a sweep no longer sees it
+  discoveredBy String   // collector run id
+
+  @@unique([followerId, followeeId])
+  @@index([followeeId, firstSeenAt])
+  @@index([followerId, lastSeenAt])
+}
+
+model Sound {
+  id         String   @id @default(cuid())
+  platform   Platform // TIKTOK|INSTAGRAM
+  externalId String
+  title      String?
+  artistId   String?  // resolved owner
+  isOriginal Boolean  @default(false)
+
+  @@unique([platform, externalId])
+}
+
+model SoundUsage {
+  id         BigInt   @id @default(autoincrement())
+  soundId    String
+  creatorId  String   // SocialAccount.id
+  postExtId  String
+  postedAt   DateTime?
+  playCount  BigInt?
+  observedAt DateTime
+
+  @@unique([soundId, postExtId])
+  @@index([soundId, observedAt])
+}
+
+model SigningEvidence {
+  id           BigInt              @id @default(autoincrement())
+  artistId     String
+  kind         SigningEvidenceKind
+  sourceUrl    String
+  subjectRef   String?             // the ALBUM this copyright belongs to — never generalize
+  rawText      String
+  extractedOrg String?
+  verdict      SigningVerdict
+  confidence   Float
+  ruleVersion  String
+  observedAt   DateTime
+  artist       Artist              @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@index([artistId, kind])
+}
+
+model ContactCandidate {
+  id         String            @id @default(cuid())
+  artistId   String
+  channel    ContactChannel
+  value      String
+  ownerRole  ContactOwnerRole? // ARTIST|MANAGER|BOOKING|LABEL|UNKNOWN
+  sourceKind ContactSourceKind
+  sourceUrl  String
+  confidence Float
+  isValid    Boolean?          // set by syntax + MX check only. NEVER send probes.
+  observedAt DateTime
+  artist     Artist            @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@unique([artistId, channel, value])
+}
+
+model CandidateScore {
+  id           BigInt   @id @default(autoincrement())
+  artistId     String
+  scoreDate    DateTime
+  scoreVersion String
+  total        Float
+  components   Json     // { momentum: {raw, z, weighted}, ... }
+  gates        Json     // { notSigned: 1.0, notAI: 0.0, reason: "..." }
+  cohortId     String
+  cohortPct    Float    // percentile within cohort
+  crossedAt    DateTime? // first time it passed the threshold
+  explanation  Json     // ordered human-readable reason list
+  artist       Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@unique([artistId, scoreDate])
+  @@index([scoreDate, total])
+}
+
+model CollectorRun {
+  id           String             @id @default(cuid())
+  collector    String             // spotify.trackPage | instagram.following | ...
+  status       CollectorRunStatus
+  accountId    String?
+  proxyId      String?
+  startedAt    DateTime           @default(now())
+  finishedAt   DateTime?
+  itemsOk      Int                @default(0)
+  itemsFail    Int                @default(0)
+  blockSignal  BlockSignal?       // CAPTCHA|LOGIN_WALL|429|403|EMPTY_PAYLOAD|SHAPE_CHANGED
+  error        String?
+  observations Observation[]
+
+  @@index([collector, startedAt])
+}
+
+model CollectorAccount {
+  id           String                     @id @default(cuid())
+  platform     Platform
+  handle       String
+  credentialRef String                    // pointer into the secret store, not the secret
+  status       CollectorAccountStatus     @default(WARMING)
+  proxyId      String?
+  capability   CollectorAccountCapability @default(PUBLIC_ONLY)
+  dailyBudget  Int                        @default(300)
+  usedToday    Int                        @default(0)
+  lastUsedAt   DateTime?
+  cooldownTill DateTime?
+  createdAt    DateTime                   @default(now())
+
+  @@unique([platform, handle])
+}

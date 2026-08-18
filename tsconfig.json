@@ -17,7 +17,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./apps/web/*"],
-      "@aura/core/*": ["./packages/core/src/*"]
+      "@aura/core/*": ["./packages/core/src/*"],
+      "@aura/db": ["./packages/db/src/index.ts"]
     }
   },
   "include": [
@@ -25,7 +26,8 @@
     "apps/web/**/*.tsx",
     "packages/core/src/**/*.ts",
     "jobs/**/*.ts",
-    "prisma/**/*.ts",
+    "packages/db/prisma/**/*.ts",
+    "packages/db/src/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts"
   ],

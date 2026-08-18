@@ -2,49 +2,26 @@ import { prisma } from "@/lib/prisma";
 
 function csvEscape(value: unknown): string {
   const str = value == null ? "" : String(value);
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 export async function GET() {
   const artists = await prisma.artist.findMany({
-    orderBy: [{ priorityScore: "desc" }, { createdAt: "desc" }],
+    include: { identities: true, scores: { orderBy: { scoreDate: "desc" }, take: 1 } },
+    orderBy: { discoveredAt: "desc" },
   });
-
-  const headers = [
-    "name",
-    "location",
-    "genre",
-    "status",
-    "unsigned_status",
-    "priority_score",
-    "spotify_popularity",
-    "source",
-    "created_at",
-    "updated_at",
-    "last_metric_at",
-    "last_spotify_refresh_at",
-  ];
-
-  const rows = artists.map((a) => [
-    a.name,
-    a.location,
-    a.genre,
-    a.status,
-    a.unsignedStatus,
-    a.priorityScore,
-    a.spotifyPopularity,
-    a.source,
-    a.createdAt.toISOString(),
-    a.updatedAt.toISOString(),
-    a.lastMetricAt?.toISOString() ?? "",
-    a.lastSpotifyRefreshAt?.toISOString() ?? "",
+  const headers = ["display_name", "normalized_name", "country_code", "primary_genre", "universe_state", "identities", "latest_score", "discovered_at"];
+  const rows = artists.map((artist) => [
+    artist.displayName,
+    artist.normalizedName,
+    artist.countryCode,
+    artist.primaryGenre,
+    artist.universeState,
+    artist.identities.map((identity) => `${identity.platform}:${identity.externalId}`).join("; "),
+    artist.scores[0]?.total ?? "",
+    artist.discoveredAt.toISOString(),
   ]);
-
-  const csv = [headers.join(","), ...rows.map((r) => r.map(csvEscape).join(","))].join("\n");
-
+  const csv = [headers.join(","), ...rows.map((row) => row.map(csvEscape).join(","))].join("\n");
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv",

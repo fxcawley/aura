@@ -1,74 +1,68 @@
-// Minimal CSV lead importer. Run: npm run import:csv -- path/to/leads.csv
-// Expected header (order-independent):
-//   artist_name,spotify_url,tiktok_url,instagram_url,youtube_url,genre,location,status,notes,source
 import { readFileSync } from "node:fs";
-import { PrismaClient } from "@prisma/client";
-import { recalcArtist } from "../apps/web/lib/engine";
+import { IdentityMethod, Platform, PrismaClient } from "@aura/db";
 
 const prisma = new PrismaClient();
 
-// Tiny CSV parser: handles quoted fields and commas inside quotes.
 function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = [];
   let field = "";
   let row: string[] = [];
   let inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
     if (inQuotes) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') inQuotes = false;
-      else field += c;
-    } else if (c === '"') inQuotes = true;
-    else if (c === ",") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (field !== "" || row.length) { row.push(field); rows.push(row); row = []; field = ""; }
-      if (c === "\r" && text[i + 1] === "\n") i++;
-    } else field += c;
+      if (char === '"' && text[index + 1] === '"') { field += '"'; index++; }
+      else if (char === '"') inQuotes = false;
+      else field += char;
+    } else if (char === '"') inQuotes = true;
+    else if (char === ",") { row.push(field); field = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (field || row.length) { row.push(field); rows.push(row); row = []; field = ""; }
+      if (char === "\r" && text[index + 1] === "\n") index++;
+    } else field += char;
   }
-  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  if (field || row.length) rows.push([...row, field]);
   if (!rows.length) return [];
-  const header = rows[0].map((h) => h.trim().toLowerCase());
-  return rows.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])));
+  const headers = rows[0].map((header) => header.trim().toLowerCase());
+  return rows.slice(1).map((values) => Object.fromEntries(headers.map((header, index) => [header, (values[index] ?? "").trim()])));
+}
+
+function normalizeName(displayName: string): string {
+  return displayName.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function spotifyArtistId(url: string | undefined): string | undefined {
+  return url?.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?artist\/([A-Za-z0-9]+)/)?.[1];
 }
 
 async function main() {
   const file = process.argv[2];
-  if (!file) {
-    console.error("Usage: npm run import:csv -- path/to/leads.csv");
-    process.exit(1);
-  }
+  if (!file) throw new Error("Usage: npm run import:csv -- path/to/leads.csv");
   const records = parseCsv(readFileSync(file, "utf8"));
   let created = 0;
-  for (const r of records) {
-    const name = r["artist_name"];
-    if (!name) continue;
-    const artist = await prisma.artist.create({
+  for (const record of records) {
+    const displayName = record.artist_name;
+    if (!displayName) continue;
+    const externalId = spotifyArtistId(record.spotify_url);
+    await prisma.artist.create({
       data: {
-        name,
-        genre: r["genre"] || null,
-        location: r["location"] || null,
-        status: r["status"] || "NEW_LEAD",
-        source: r["source"] || "CSV",
-        summary: null,
+        displayName,
+        normalizedName: normalizeName(displayName),
+        countryCode: record.location?.match(/\b([A-Z]{2})\b/)?.[1] ?? null,
+        primaryGenre: record.genre || null,
+        ...(externalId
+          ? { identities: { create: { platform: Platform.SPOTIFY, externalId, method: IdentityMethod.MANUAL } } }
+          : {}),
       },
     });
-    const links: [string, string][] = [
-      ["SPOTIFY", r["spotify_url"]],
-      ["TIKTOK", r["tiktok_url"]],
-      ["INSTAGRAM", r["instagram_url"]],
-      ["YOUTUBE", r["youtube_url"]],
-    ];
-    for (const [platform, url] of links) {
-      if (url) await prisma.artistLink.create({ data: { artistId: artist.id, platform, url } });
-    }
-    if (r["notes"]) await prisma.note.create({ data: { artistId: artist.id, text: r["notes"], source: "CSV" } });
-    await recalcArtist(artist.id).catch(() => {});
     created++;
   }
   console.log(`Imported ${created} artists from ${file}.`);
 }
 
 main()
-  .catch((e) => { console.error(e); process.exit(1); })
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
   .finally(() => prisma.$disconnect());

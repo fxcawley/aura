@@ -49,12 +49,16 @@ plan to close each gap.
 
 ## Setup
 
-Requires Node 20+ and npm.
+Requires Node 20+, Corepack, and Docker Desktop. Configure `DATABASE_URL` from
+`.env.example` before running database commands.
 
 ```bash
-npm install
-npm run setup     # prisma generate + db push + seed
-npm run dev       # http://localhost:3000
+corepack pnpm install
+corepack pnpm db:up
+corepack pnpm db:migrate
+corepack pnpm prisma:generate
+corepack pnpm seed
+corepack pnpm dev     # http://localhost:3000
 ```
 
 On a corporate network with a self-signed root CA, prefix Node commands with
@@ -67,7 +71,7 @@ SPOTIFY_CLIENT_ID="..."
 SPOTIFY_CLIENT_SECRET="..."
 ```
 
-Verify with `npm run test:spotify`. Note that our current dev app is
+Verify with `corepack pnpm test:spotify`. Note that our current dev app is
 **restricted**: `/v1/artists/{id}` returns no `followers`, `popularity`, or
 `genres`, and `top-tracks` returns 403. Diagnosing this is verification task V1 in
 `PLAN.md` §7.
@@ -75,18 +79,20 @@ Verify with `npm run test:spotify`. Note that our current dev app is
 ## Commands
 
 ```bash
-npm run dev                      # dev server
-npm run build                    # production build
-npm test                         # unit tests (13 currently)
-npm run daily                    # recalc scores, generate alerts
-npm run seed                     # reset DB with demo data
-npm run backup                   # copy dev.db to backups/
-npm run import:csv -- leads.csv  # bulk import leads
+corepack pnpm dev                       # dev server
+corepack pnpm build                     # production build
+corepack pnpm test                      # unit tests
+corepack pnpm db:up                     # start Postgres + Redis
+corepack pnpm db:migrate                # apply committed migrations
+corepack pnpm db:validate               # validate Prisma schema
+corepack pnpm seed                      # add idempotent demo artists
+corepack pnpm backup                    # pg_dump local Postgres to backups/
+corepack pnpm import:csv -- leads.csv   # import artists and Spotify IDs
 
-npm run discover:spotify -- "<playlist-url>"   # collect one playlist
-npm run sync:spotify-playlists                 # sync playlist registry
-npm run research:spotify-playlists             # signed/unsigned research run → CSV
-npm run research:spotify-streams               # playcount research run → CSV
+corepack pnpm discover:spotify -- "<playlist-url>"
+corepack pnpm sync:spotify-playlists
+corepack pnpm research:spotify-playlists
+corepack pnpm research:spotify-streams
 ```
 
 ⚠️ The two `research:*` commands write CSVs to `archive/`, not to the database,
@@ -98,28 +104,23 @@ CSV import columns:
 
 ## Layout
 
-Current (flat). `PLAN.md` §4 defines the target monorepo layout; M0 does the move.
+M0 workspace layout:
 
 ```
-app/          pages + server actions
-components/   client components (charts, forms, badges)
-lib/          scoring, engine, anomaly, classifiers, Spotify + discovery clients
-jobs/         dailyRun.ts
-scrapers/     spotify.ts (official API), mock.ts (interface placeholder)
-scripts/      research + ops scripts
-prisma/       schema.prisma, seed.ts, dev.db
-tests/        parser + scoring unit tests
-archive/      one-shot research artifacts (not live data)
+apps/web/                 Next.js dashboard
+packages/core/            pure scoring and anomaly functions
+packages/db/              Prisma schema, migrations, generated client boundary
+ops/docker-compose.yml    local Postgres 16 + Redis
+jobs/                     operating scripts
+scripts/                  research and operations scripts
+tests/                    parser, scoring, and anomaly unit tests
+archive/                  one-shot research artifacts (not live data)
 ```
 
 ## Scoring
 
-Today: `total = spotify*0.45 + tiktok*0.35 + instagram*0.15 + signal*0.05`, with
-absolute thresholds in `lib/constants.ts`.
-
-This is being replaced. Absolute thresholds cannot work across a universe holding
-both stadium artists and 900-follower bedroom producers. Scoring v3 is
-cohort-relative with multiplicative gates — `PLAN.md` M5.
+The prototype scoring function remains in `packages/core/src/scoring.ts`; its
+absolute thresholds are replaced by cohort-relative scoring in `PLAN.md` M5.
 
 ## Legal and operational notes
 

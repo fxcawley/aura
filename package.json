@@ -8,10 +8,13 @@
     "build": "corepack pnpm --filter @aura/web build",
     "start": "corepack pnpm --filter @aura/web start",
     "lint": "corepack pnpm exec eslint --config packages/core/eslint.config.mjs packages/core/src",
-    "prisma:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:studio": "prisma studio",
-    "seed": "tsx prisma/seed.ts",
+    "prisma:generate": "corepack pnpm --filter @aura/db run generate",
+    "db:up": "docker compose -f ops/docker-compose.yml up -d --wait --wait-timeout 60",
+    "db:migrate": "corepack pnpm --filter @aura/db run migrate:deploy",
+    "db:migrate:dev": "corepack pnpm --filter @aura/db run migrate:dev",
+    "db:validate": "corepack pnpm --filter @aura/db run validate",
+    "db:studio": "corepack pnpm --filter @aura/db run studio",
+    "seed": "corepack pnpm --filter @aura/db run seed",
     "daily": "tsx jobs/dailyRun.ts",
     "backup": "tsx scripts/backupDb.ts",
     "import:csv": "tsx scripts/importCsv.ts",
@@ -22,11 +25,11 @@
     "research:spotify-streams": "tsx scripts/researchSpotifyTrackStreams.ts",
     "test:spotify-track-page": "tsx scripts/testSpotifyTrackPage.ts",
     "test": "tsx --test tests/*.test.ts",
-    "setup": "prisma generate && prisma db push && tsx prisma/seed.ts"
+    "setup": "corepack pnpm db:up && corepack pnpm db:migrate && corepack pnpm prisma:generate && corepack pnpm seed"
   },
   "dependencies": {
     "@aura/core": "workspace:*",
-    "@prisma/client": "^6.2.1"
+    "@aura/db": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
@@ -35,7 +38,6 @@
     "@typescript-eslint/parser": "8.39.0",
     "eslint": "9.20.1",
     "eslint-plugin-import": "2.31.0",
-    "prisma": "^6.2.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }

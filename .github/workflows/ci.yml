@@ -11,8 +11,22 @@ jobs:
   verify:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16.6-alpine
+        env:
+          POSTGRES_DB: aura
+          POSTGRES_USER: aura
+          POSTGRES_PASSWORD: aura
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aura -d aura"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
-      DATABASE_URL: file:./prisma/dev.db
+      DATABASE_URL: postgresql://aura:aura@127.0.0.1:5432/aura?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,8 +37,9 @@ jobs:
           node-version: 20.18.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec prisma generate
-      - run: pnpm exec prisma validate
+      - run: pnpm --filter @aura/db run migrate:deploy
+      - run: pnpm --filter @aura/db run generate
+      - run: pnpm --filter @aura/db run validate
       - run: pnpm --filter @aura/web exec next typegen
       - run: pnpm exec tsc --noEmit
       - run: pnpm lint

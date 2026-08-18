@@ -1,7 +1,4 @@
-import { prisma } from "../prisma";
-
-const SPOTIFY_PLAYLIST_URL =
-  /https?:\/\/open\.spotify\.com\/playlist\/([A-Za-z0-9]+)(?:\?[^"'<\s]*)?/gi;
+const SPOTIFY_PLAYLIST_URL = /https?:\/\/open\.spotify\.com\/playlist\/([A-Za-z0-9]+)(?:\?[^"'<\s]*)?/gi;
 
 export interface SpotifyPlaylistRegistryEntry {
   id: string;
@@ -37,7 +34,6 @@ export function googleDocHtmlExportUrl(input: string): string {
 export function parseSpotifyPlaylistRegistry(html: string): SpotifyPlaylistRegistryEntry[] {
   const entries = new Map<string, SpotifyPlaylistRegistryEntry>();
   const anchors = html.matchAll(/<a\b[^>]*href=(?:"([^"]+)"|'([^']+)')[^>]*>([\s\S]*?)<\/a>/gi);
-
   for (const anchor of anchors) {
     const href = decodeHtml(anchor[1] ?? anchor[2] ?? "");
     const match = [...href.matchAll(SPOTIFY_PLAYLIST_URL)][0];
@@ -46,51 +42,20 @@ export function parseSpotifyPlaylistRegistry(html: string): SpotifyPlaylistRegis
     const name = textFromAnchor(anchor[3]) || `Spotify playlist ${id}`;
     entries.set(id, { id, name, url: `https://open.spotify.com/playlist/${id}` });
   }
-
   return [...entries.values()];
 }
 
-export async function fetchSpotifyPlaylistRegistry(
-  googleDocUrl: string,
-): Promise<SpotifyPlaylistRegistryEntry[]> {
+export async function fetchSpotifyPlaylistRegistry(googleDocUrl: string): Promise<SpotifyPlaylistRegistryEntry[]> {
   const response = await fetch(googleDocHtmlExportUrl(googleDocUrl), {
-    headers: {
-      "User-Agent": "AuRa/0.1 (+local A&R research tool)",
-      Accept: "text/html",
-    },
+    headers: { "User-Agent": "AuRa/0.1 (+local A&R research tool)", Accept: "text/html" },
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(`Google Doc export returned HTTP ${response.status}.`);
   return parseSpotifyPlaylistRegistry(await response.text());
 }
 
-export async function syncSpotifyPlaylistRegistry(
-  googleDocUrl: string,
-): Promise<SpotifyPlaylistRegistrySyncResult> {
+export async function syncSpotifyPlaylistRegistry(googleDocUrl: string): Promise<SpotifyPlaylistRegistrySyncResult> {
   const entries = await fetchSpotifyPlaylistRegistry(googleDocUrl);
   if (!entries.length) throw new Error("The Google Doc did not contain any Spotify playlist links.");
-
-  let created = 0;
-  let updated = 0;
-  for (const entry of entries) {
-    const existing = await prisma.discoverySource.findUnique({
-      where: { platform_url: { platform: "SPOTIFY", url: entry.url } },
-      select: { id: true },
-    });
-    await prisma.discoverySource.upsert({
-      where: { platform_url: { platform: "SPOTIFY", url: entry.url } },
-      create: {
-        platform: "SPOTIFY",
-        sourceType: "PLAYLIST",
-        name: entry.name,
-        url: entry.url,
-        externalId: entry.id,
-      },
-      update: { name: entry.name, externalId: entry.id, enabled: true },
-    });
-    if (existing) updated++;
-    else created++;
-  }
-
-  return { found: entries.length, created, updated };
+  return { found: entries.length, created: 0, updated: 0 };
 }

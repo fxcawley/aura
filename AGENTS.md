@@ -19,29 +19,28 @@ must be told to use the system trust store:
 export NODE_OPTIONS="--use-system-ca"
 ```
 
-Set this before any `npx prisma ...`, `npm run build`, `npm run dev`,
-`npm run daily`, or any script that makes HTTPS calls. Without it you get
-`SELF_SIGNED_CERT_IN_CHAIN`.
+Set this before Prisma, pnpm, or scripts that make HTTPS calls. Without it you
+get `SELF_SIGNED_CERT_IN_CHAIN`.
 
 ## Verification — run before claiming work is done
 
 ```bash
 export NODE_OPTIONS="--use-system-ca"
-npx prisma validate     # schema is parseable and consistent
-npx tsc --noEmit        # typecheck (this is the fastest useful signal)
-npm test                # node:test unit tests — 13 passing as of 2026-08-12
-npm run build           # full Next.js production build
+corepack pnpm db:validate       # Postgres schema is parseable and consistent
+corepack pnpm exec tsc --noEmit # typecheck (the fastest useful signal)
+corepack pnpm test              # node:test unit tests
+corepack pnpm build             # full Next.js production build
 ```
 
-All four must pass. `npx prisma validate` is cheap and catches the class of bug
-described below; run it after any schema edit.
+All four must pass. Run schema validation after any schema edit.
 
 ## Known traps
 
-**1. A merge conflict was once committed into `prisma/schema.prisma`** (fixed
+**1. A merge conflict was once committed into the Prisma schema** (fixed
 2026-08-12). It left `<<<<<<<`/`=======`/`>>>>>>>` markers in the `Artist` model,
-which broke `prisma validate` and `prisma generate` on every clean clone for
-several commits. Before committing, check:
+which broke validation and client generation on every clean clone for several
+commits. The authoritative schema is `packages/db/prisma/schema.prisma`. Before
+committing, check:
 
 ```bash
 git diff --cached | grep -E '^\+(<<<<<<< |>>>>>>> |={7}$)'
@@ -54,7 +53,7 @@ when a `next dev` or stray `node` process is holding the DLL. Kill it first:
 
 ```bash
 taskkill //F //IM node.exe   # closes dev servers too
-npx prisma generate
+corepack pnpm prisma:generate
 ```
 
 This is a Windows file-lock issue, not a schema problem.
@@ -78,21 +77,22 @@ M1.7/M1.8 consolidates them. Do not add a third.
 ## Common commands
 
 ```bash
-npm install
-NODE_OPTIONS="--use-system-ca" npx prisma generate
-NODE_OPTIONS="--use-system-ca" npx prisma db push
-NODE_OPTIONS="--use-system-ca" npm run seed
-NODE_OPTIONS="--use-system-ca" npm run dev     # http://localhost:3000
-NODE_OPTIONS="--use-system-ca" npm run daily
+corepack pnpm install
+NODE_OPTIONS="--use-system-ca" corepack pnpm db:up
+NODE_OPTIONS="--use-system-ca" corepack pnpm db:migrate
+NODE_OPTIONS="--use-system-ca" corepack pnpm prisma:generate
+NODE_OPTIONS="--use-system-ca" corepack pnpm seed
+NODE_OPTIONS="--use-system-ca" corepack pnpm dev     # http://localhost:3000
+NODE_OPTIONS="--use-system-ca" corepack pnpm daily
 
 # Spotify connectivity check — pass secrets via env, never in a committed file
 SPOTIFY_CLIENT_ID="..." SPOTIFY_CLIENT_SECRET="..." \
-  NODE_OPTIONS="--use-system-ca" npm run test:spotify
+  NODE_OPTIONS="--use-system-ca" corepack pnpm test:spotify
 ```
 
 ## Spotify API status
 
-- `lib/spotify.ts` uses the `client_credentials` flow.
+- `apps/web/lib/spotify.ts` uses the `client_credentials` flow.
 - Our current dev app is **restricted**: auth succeeds, but `/v1/artists/{id}`
   returns only `id`, `name`, `images`, `external_urls` — no `followers`,
   `popularity`, or `genres` — and `/top-tracks` returns 403.
@@ -105,17 +105,19 @@ SPOTIFY_CLIENT_ID="..." SPOTIFY_CLIENT_SECRET="..." \
 
 ## Database
 
-- Local SQLite at `prisma/dev.db` (gitignored). Being replaced by Postgres in
-  `PLAN.md` M0.4 — do not invest in SQLite-specific workarounds.
-- Enum-like columns are `String` with validation arrays in `lib/constants.ts` only
-  because SQLite lacks enums. These become real Prisma enums under Postgres.
-- Snapshots are keyed to `startOfUtcDay()` so re-running the daily job upserts
-  rather than duplicating.
+- Local development uses Postgres 16 and Redis from `ops/docker-compose.yml`.
+  Start Docker Desktop, then run `corepack pnpm db:up` and `corepack pnpm db:migrate`.
+- The authoritative Prisma schema and committed migration history live in
+  `packages/db/prisma/`; `@aura/db` is the sole Prisma client owner.
+- Prisma enum types represent finite database vocabularies. Keep browser-facing
+  display options outside `packages/core` and do not reintroduce validation arrays there.
+- Legacy `prisma/dev.db` artifacts remain ignored only to protect existing local
+  files; they are not part of the runtime or migration path.
 
 ## Conventions
 
-- `packages/core` (post-M0) must stay pure: no `@prisma/client`, no `fetch`, no
-  `fs`. Plain objects in, plain objects out.
+- `packages/core` (post-M0) must stay pure: no `@prisma/client`, `@aura/db`,
+  `fetch`, or `fs`. Plain objects in, plain objects out.
 - Append-only means append-only. Never `UPDATE` or `DELETE` an `Observation`.
 - `observedAt` is always the time of the network response, never write time.
 - A missing metric is `null`, never `0`.
@@ -123,5 +125,6 @@ SPOTIFY_CLIENT_ID="..." SPOTIFY_CLIENT_SECRET="..." \
 ## Secrets
 
 `.env` is gitignored. Never commit Spotify keys, bot-account credentials, proxy
-config, or DB URLs. Pass secrets via environment variables for one-off scripts.
+config, or production DB URLs. The fixed local Docker settings in `.env.example`
+are development-only. Pass secrets via environment variables for one-off scripts.
 Bot credentials belong in the secret store with only a `credentialRef` in Postgres.
