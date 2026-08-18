@@ -4,6 +4,12 @@ Project-specific commands and environment quirks. **`PLAN.md` is the authoritati
 build plan and the only TODO list** — read it before starting work. Do not create
 new roadmaps, task lists, or planning docs.
 
+## Git commits
+
+Do not add Devin-generated signature or attribution trailers to commits, including
+`Generated with [Devin](https://devin.ai)` and `Co-Authored-By: Devin`. Do not
+GPG-sign commits on Devin's behalf.
+
 ## Environment
 
 Windows + MINGW64 shell. The corporate network uses a self-signed root CA, so Node
