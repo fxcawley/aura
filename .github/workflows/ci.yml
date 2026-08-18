@@ -27,6 +27,7 @@ jobs:
       - run: pnpm exec prisma validate
       - run: pnpm --filter @aura/web exec next typegen
       - run: pnpm exec tsc --noEmit
+      - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
       - name: Reject unresolved merge conflicts
