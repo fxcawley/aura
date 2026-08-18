@@ -27,22 +27,22 @@ information attached.
 This repo is a **V1 prototype mid-rewrite**. What actually works today:
 
 **Works:**
-- Next.js dashboard: priority chart, artist database, profile pages, daily review
-- Spotify playlist → deduplicated artist candidates (627 playlists, ~6,800 artists
-  collected in the 2026-08 research run; see `archive/research-2026-08/`)
+- Postgres 16 + Redis local environment with a committed Prisma migration and an
+  eligibility view that excludes active suppressions
+- Next.js artist-universe dashboard, artist database, profile pages, discovery
+  queue, contact candidates, signing evidence, and append-only suppressions
+- Exact platform identities keyed by `(platform, externalId)`
 - Copyright (`©`/`℗`) text extraction from Spotify track pages — ~99.99% reliable
-- Rules-based scoring and alerts over manually entered metrics
 
 **Does not work / is not built:**
 - **Stream velocity.** Spotify exposes a *lifetime cumulative* playcount, not a
-  daily number. Nothing currently differences it, nothing persists it to the DB,
-  and `DiscoveryTrackSnapshot` has zero writers. Velocity does not exist yet.
-- **Signed/unsigned classification is unreliable.** 62% of artists come back
-  `REVIEW`; 932 of 954 "unsigned" verdicts rest on a single weak rule ("artist name
-  appears in the copyright line") that passes management companies through.
-- **TikTok and Instagram.** Manual entry only. No collectors.
+  daily number. No collector or rollup currently derives velocity from append-only
+  observations.
+- **Derived signing classification.** Evidence can be recorded, but the v2 rules
+  and aggregated verdict are M1.7 work.
+- **TikTok and Instagram collectors.** Not built.
 - **The tastemaker/A&R follower graph** — the actual differentiator. Not started.
-- **Contact discovery.** Table exists, always empty.
+- **Automated contact discovery.** Contact candidates are manual until M3.5.
 
 `ARCHITECTURE.md` §12 has the full current-vs-target table. `PLAN.md` §6 has the
 plan to close each gap.
