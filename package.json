@@ -21,6 +21,7 @@
     "test:spotify": "tsx scripts/testSpotify.ts",
     "discover:spotify": "tsx scripts/discoverSpotifyPlaylist.ts",
     "sync:spotify-playlists": "tsx scripts/syncSpotifyPlaylistRegistry.ts",
+    "sync:playlists": "tsx scripts/syncSpotifyPlaylistRegistry.ts",
     "research:spotify-playlists": "tsx scripts/researchSpotifyPlaylists.ts",
     "research:spotify-streams": "tsx scripts/researchSpotifyTrackStreams.ts",
     "test:spotify-track-page": "tsx scripts/testSpotifyTrackPage.ts",

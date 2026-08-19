@@ -6,17 +6,18 @@ export interface SpotifyPlaylistRegistryEntry {
   url: string;
 }
 
-export interface SpotifyPlaylistRegistrySyncResult {
-  found: number;
-  created: number;
-  updated: number;
-}
-
 function decodeHtml(value: string): string {
   return value
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lsquo;/g, "‘")
+    .replace(/&rsquo;/g, "’")
+    .replace(/&ldquo;/g, "“")
+    .replace(/&rdquo;/g, "”")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#x([\da-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">");
 }
@@ -52,10 +53,4 @@ export async function fetchSpotifyPlaylistRegistry(googleDocUrl: string): Promis
   });
   if (!response.ok) throw new Error(`Google Doc export returned HTTP ${response.status}.`);
   return parseSpotifyPlaylistRegistry(await response.text());
-}
-
-export async function syncSpotifyPlaylistRegistry(googleDocUrl: string): Promise<SpotifyPlaylistRegistrySyncResult> {
-  const entries = await fetchSpotifyPlaylistRegistry(googleDocUrl);
-  if (!entries.length) throw new Error("The Google Doc did not contain any Spotify playlist links.");
-  return { found: entries.length, created: 0, updated: 0 };
 }
