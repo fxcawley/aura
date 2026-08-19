@@ -29,6 +29,7 @@
     "jobs/**/*.ts",
     "packages/db/prisma/**/*.ts",
     "packages/db/src/**/*.ts",
+    "services/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts"
   ],
