@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { classifySigningEvidence } from "@aura/core/signing/classify";
+import type { SigningRule, SigningRules } from "@aura/core/signing/types";
 import { parseSpotifyPlaylistEmbed, SpotifyPlaylistSnapshot } from "@aura/core/parsers/spotifyEmbed";
 import { parseSpotifyTrackPage, SpotifyTrackPageData } from "@aura/core/parsers/spotifyTrackPage";
 import {
@@ -91,15 +93,31 @@ function normalized(value: string): string {
   return value.normalize("NFKD").replace(/[’‘]/g, "'").toLocaleLowerCase();
 }
 
-function containsTerm(value: string, term: string): boolean {
-  const escaped = normalized(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(normalized(value));
+const NEGATIVE_TERMS = [
+  "Management",
+  "Records",
+  "Recordings",
+  "Ltd",
+  "Inc",
+  "LLC",
+  "GmbH",
+  "Music Group",
+  "Entertainment",
+  "Publishing",
+];
+
+function rule(term: string, tier: SigningRule["tier"], note: string): SigningRule {
+  return { term, tier, note };
 }
 
-function firstMatch(value: string, terms: string[]): string {
-  return [...terms]
-    .sort((a, b) => b.length - a.length)
-    .find((term) => containsTerm(value, term)) ?? "";
+function signingRules(rules: Rules): SigningRules {
+  return {
+    version: "legacy-google-doc",
+    hard: rules.hard.map((term) => rule(term, "MAJOR", "Imported hard exclusion term.")),
+    soft: rules.soft.map((term) => rule(term, "SERVICES_DISTRIBUTOR", "Imported soft review term.")),
+    keep: rules.keep.map((term) => rule(term, "SELF_RELEASED", "Imported self-release term.")),
+    negative: NEGATIVE_TERMS.map((term) => rule(term, "NEGATIVE", "Organization language blocks artist-name ownership.")),
+  };
 }
 
 export function classifyPcLine(
@@ -108,38 +126,21 @@ export function classifyPcLine(
   isPrimaryArtist: boolean,
   rules: Rules,
 ): Pick<Evidence, "status" | "reason" | "matchedTerm"> {
-  if (!isPrimaryArtist) {
-    return {
-      status: "REVIEW",
-      reason: "Featured/collaborating artist; this track's P/C line may describe the primary artist.",
-      matchedTerm: "",
-    };
-  }
-  if (!pcLine) return { status: "REVIEW", reason: "Spotify page did not expose a P/C line.", matchedTerm: "" };
-  const hard = firstMatch(pcLine, rules.hard);
-  if (hard) return { status: "LIKELY_SIGNED", reason: `Known label/imprint match: ${hard}.`, matchedTerm: hard };
-  const soft = firstMatch(pcLine, rules.soft);
-  if (soft) return { status: "REVIEW", reason: `Distributor/service match: ${soft}.`, matchedTerm: soft };
-  if (
-    /\b(?:under\s+exclusive\s+licen[cs]e\s+to|licen[cs]ed\s+to|an?\s+(?:imprint|division)\s+of|distributed\s+by|marketed\s+by|powered\s+by|administered\s+by|via)\b/i.test(pcLine)
-  ) {
-    return {
-      status: "REVIEW",
-      reason: "Licensing/distribution language names an unrecognized company; needs label research.",
-      matchedTerm: "",
-    };
-  }
-  const keep = firstMatch(pcLine, rules.keep);
-  const artistOwned = containsTerm(pcLine, artistName);
-  if (keep || artistOwned) {
-    const match = keep || artistName;
-    return {
-      status: "LIKELY_UNSIGNED",
-      reason: keep ? `Self-release/artist-services language: ${keep}.` : "P/C owner matches the artist name.",
-      matchedTerm: match,
-    };
-  }
-  return { status: "REVIEW", reason: "Unrecognized copyright owner; needs label research.", matchedTerm: "" };
+  const classified = classifySigningEvidence({
+    rawText: pcLine,
+    artistName,
+    isPrimaryArtist,
+    rules: signingRules(rules),
+  });
+  return {
+    status: classified.verdict === "MAJOR" || classified.verdict === "INDIE_LABEL"
+      ? "LIKELY_SIGNED"
+      : classified.verdict === "SELF_RELEASED"
+        ? "LIKELY_UNSIGNED"
+        : "REVIEW",
+    reason: classified.reasons[0] ?? "No signing classification reason was available.",
+    matchedTerm: classified.matchedTerms[0] ?? "",
+  };
 }
 
 async function fetchText(url: string, attempts = 5): Promise<string> {
