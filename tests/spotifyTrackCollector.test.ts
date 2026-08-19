@@ -59,7 +59,10 @@ test("writes fresh playcount observations and explicit unavailable coverage", as
         trackId: "1234567890123456789012",
         fetchTrackPage: async () => ({ html: unavailableFixture("1234567890123456789012"), observedAt: unavailableObservedAt }),
       });
-      const observations = await tx.observation.findMany({ orderBy: { observedAt: "asc" } });
+      const observations = await tx.observation.findMany({
+        where: { runId: { in: [firstRun.id, secondRun.id, unavailableRun.id] } },
+        orderBy: { observedAt: "asc" },
+      });
       const identities = await tx.artistIdentity.findMany({
         where: { platform: Platform.SPOTIFY, externalId: { in: ["0EmeFodog0BfCgMzAIvKQp", "3wcj11K77LjEY1PkEazffa", "artist123"] } },
       });
