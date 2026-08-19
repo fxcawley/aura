@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   CollectorRunStatus,
+  IdentityMethod,
   MetricValueKind,
   ObservationSubjectType,
   Platform,
@@ -59,6 +60,9 @@ test("writes fresh playcount observations and explicit unavailable coverage", as
         fetchTrackPage: async () => ({ html: unavailableFixture("1234567890123456789012"), observedAt: unavailableObservedAt }),
       });
       const observations = await tx.observation.findMany({ orderBy: { observedAt: "asc" } });
+      const identities = await tx.artistIdentity.findMany({
+        where: { platform: Platform.SPOTIFY, externalId: { in: ["0EmeFodog0BfCgMzAIvKQp", "3wcj11K77LjEY1PkEazffa", "artist123"] } },
+      });
 
       assert.equal(first.metric, "spotify.track.playcount");
       assert.equal(second.metric, "spotify.track.playcount");
@@ -72,6 +76,8 @@ test("writes fresh playcount observations and explicit unavailable coverage", as
       assert.equal(observations[2].metric, "spotify.track.playcount.unavailable");
       assert.equal(observations[2].valueFloat, 1);
       assert.equal(observations[2].valueKind, MetricValueKind.GAUGE);
+      assert.equal(identities.length, 3);
+      assert.ok(identities.every((identity) => identity.method === IdentityMethod.EXACT_ID));
       throw rollback;
     }),
     rollback

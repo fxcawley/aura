@@ -4,6 +4,7 @@ import {
   Platform,
   type PrismaClient,
 } from "@aura/db";
+import { persistSpotifyArtistIdentities } from "@aura/db/artistIdentity";
 import { parseSpotifyTrackPage, type SpotifyTrackPageData } from "@aura/core/parsers/spotifyTrackPage";
 
 export interface SpotifyTrackPageResponse {
@@ -14,7 +15,7 @@ export interface SpotifyTrackPageResponse {
 export type SpotifyTrackPageFetcher = (trackId: string) => Promise<SpotifyTrackPageResponse>;
 
 export interface TrackPageCollectionInput {
-  db: Pick<PrismaClient, "observation">;
+  db: Pick<PrismaClient, "artist" | "artistIdentity" | "observation">;
   runId: string;
   trackId: string;
   fetchTrackPage?: SpotifyTrackPageFetcher;
@@ -47,6 +48,7 @@ export async function collectSpotifyTrackPageObservation({
 }: TrackPageCollectionInput): Promise<TrackPageCollectionResult> {
   const response = await fetchTrackPage(trackId);
   const track = parseSpotifyTrackPage(response.html, trackId);
+  await persistSpotifyArtistIdentities(db, track.artists);
   if (track.cumulativeStreams == null) {
     await db.observation.create({
       data: {
