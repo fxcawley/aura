@@ -46,7 +46,7 @@ committing, check:
 git diff --cached | grep -E '^\+(<<<<<<< |>>>>>>> |={7}$)'
 ```
 
-`PLAN.md` M0.2 adds a CI gate for this. Until then, check by hand.
+CI checks tracked files for conflict markers. Check staged schema changes by hand as well.
 
 **2. `prisma generate` fails with `EPERM ... rename query_engine-windows.dll.node`**
 when a `next dev` or stray `node` process is holding the DLL. Kill it first:
@@ -62,17 +62,15 @@ This is a Windows file-lock issue, not a schema problem.
 `archive/research-2026-08/` and touch no database table. Their JSON cache **never
 expires**, and `observed_at` is stamped with `new Date()` at write time rather than
 the actual fetch time — so a second run re-emits yesterday's numbers under today's
-timestamp. Never use their output for day-over-day math. `PLAN.md` M1.5 replaces
-them with correctly-timestamped `Observation` rows.
+timestamp. Never use their output for day-over-day math. Product collection writes
+fresh, response-timestamped `Observation` rows instead.
 
 **4. Spotify's `playcount` is a lifetime cumulative counter**, not a daily figure.
 Any "streams today" number must be derived by differencing daily snapshots that we
-collect ourselves. See `PLAN.md` D7.
+collect ourselves. See the data rules in `PLAN.md`.
 
-**5. Two signed/unsigned classifiers currently exist** and disagree:
-`lib/unsignedClassifier.ts` (13-term toy, wired into the UI) and the real
-rules-based one inside `scripts/researchSpotifyPlaylists.ts` (CSV-only). `PLAN.md`
-M1.7/M1.8 consolidates them. Do not add a third.
+**5. Signing rules have one implementation.** Reuse `packages/core/src/signing/`.
+Do not add a UI-only or script-only classifier.
 
 ## Common commands
 
@@ -98,8 +96,8 @@ SPOTIFY_CLIENT_ID="..." SPOTIFY_CLIENT_SECRET="..." \
   `popularity`, or `genres` — and `/top-tracks` returns 403.
 - The client degrades gracefully: it does not crash and does not overwrite manual
   follower counts with zeros. Keep that property.
-- Diagnosing the restriction is verification task **V1** in `PLAN.md` §7. Do not
-  build around it until V1 is answered; the fix may be a dashboard setting.
+- Do not depend on the missing API fields until access is tested again; the current
+  Spotify product path uses public track-page playcounts.
 - Real data currently comes from scraping `open.spotify.com` (embed pages for
   playlists, full pages for copyright + playcount), not the official API.
 
@@ -116,7 +114,7 @@ SPOTIFY_CLIENT_ID="..." SPOTIFY_CLIENT_SECRET="..." \
 
 ## Conventions
 
-- `packages/core` (post-M0) must stay pure: no `@prisma/client`, `@aura/db`,
+- `packages/core` must stay pure: no `@prisma/client`, `@aura/db`,
   `fetch`, or `fs`. Plain objects in, plain objects out.
 - Append-only means append-only. Never `UPDATE` or `DELETE` an `Observation`.
 - `observedAt` is always the time of the network response, never write time.

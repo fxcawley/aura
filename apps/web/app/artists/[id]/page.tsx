@@ -69,8 +69,8 @@ export default async function ArtistProfile({ params }: { params: Promise<{ id: 
 
           <Section title="Candidate scores">
             <ul className="space-y-2 text-sm">
-              {artist.scores.map((score) => <li key={score.id.toString()} className="border border-edge rounded-lg p-3 flex items-center justify-between gap-3"><div><div className="font-medium">{score.scoreVersion}</div><div className="text-xs text-zinc-500">{formatDate(score.scoreDate)} · cohort {score.cohortId} · percentile {score.cohortPct.toFixed(1)}</div></div><ScoreBadge score={score.total} /></li>)}
-              {artist.scores.length === 0 && <li className="text-zinc-500">No cohort-relative scores yet.</li>}
+              {artist.scores.map((score) => <li key={score.id.toString()} className="border border-edge rounded-lg p-3 flex items-start justify-between gap-3"><div><div className="font-medium">{score.scoreVersion}</div><div className="text-xs text-zinc-500">{formatDate(score.scoreDate)} · percentile {Math.round(score.cohortPct * 100)}</div>{score.scoreVersion === "spotify-momentum-v0" && <div className="text-xs text-amber-300 mt-1">Provisional until 14 days of history and coverage checks are complete.</div>}{Array.isArray(score.explanation) && <ul className="text-xs text-zinc-400 mt-2 space-y-1">{score.explanation.map((reason, index) => <li key={index}>{String(reason)}</li>)}</ul>}</div><ScoreBadge score={score.total} /></li>)}
+              {artist.scores.length === 0 && <li className="text-zinc-500">No real momentum score yet. Two collection days are required.</li>}
             </ul>
           </Section>
         </div>

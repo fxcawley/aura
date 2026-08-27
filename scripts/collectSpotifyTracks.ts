@@ -1,11 +1,15 @@
 import { PrismaClient } from "@aura/db";
-import { runSpotifyTrackCollection } from "../services/collector/src/runtime/trackRun";
+import {
+  collectableSpotifyTrackIds,
+  runSpotifyTrackCollection,
+} from "../services/collector/src/runtime/trackRun";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  const trackIds = process.argv.slice(2).filter((argument) => argument !== "--");
-  if (!trackIds.length) throw new Error("Usage: pnpm collect:spotify-tracks -- <track-id> [...track-id]");
+  const requestedTrackIds = process.argv.slice(2).filter((argument) => argument !== "--");
+  const trackIds = requestedTrackIds.length ? requestedTrackIds : await collectableSpotifyTrackIds(prisma);
+  if (!trackIds.length) throw new Error("No persisted Spotify tracks are eligible for collection.");
   const summary = await runSpotifyTrackCollection({ db: prisma, trackIds });
   console.log(`Completed: ${summary.completed}; failed: ${summary.failed}.`);
   for (const result of summary.results) {

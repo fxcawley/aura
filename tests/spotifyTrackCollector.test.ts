@@ -66,6 +66,10 @@ test("writes fresh playcount observations and explicit unavailable coverage", as
       const identities = await tx.artistIdentity.findMany({
         where: { platform: Platform.SPOTIFY, externalId: { in: ["0EmeFodog0BfCgMzAIvKQp", "3wcj11K77LjEY1PkEazffa", "artist123"] } },
       });
+      const persistedTrack = await tx.track.findUniqueOrThrow({
+        where: { platform_externalId: { platform: Platform.SPOTIFY, externalId: trackId } },
+        include: { artists: true },
+      });
 
       assert.equal(first.metric, "spotify.track.playcount");
       assert.equal(second.metric, "spotify.track.playcount");
@@ -79,6 +83,10 @@ test("writes fresh playcount observations and explicit unavailable coverage", as
       assert.equal(observations[2].metric, "spotify.track.playcount.unavailable");
       assert.equal(observations[2].valueFloat, 1);
       assert.equal(observations[2].valueKind, MetricValueKind.GAUGE);
+      assert.ok(observations.every((observation) => observation.trackId != null));
+      assert.equal(persistedTrack.title, "Dai Dai");
+      assert.equal(persistedTrack.artists.length, 2);
+      assert.equal(persistedTrack.artists.filter((artist) => artist.isPrimary).length, 1);
       assert.equal(identities.length, 3);
       assert.ok(identities.every((identity) => identity.method === IdentityMethod.EXACT_ID));
       throw rollback;

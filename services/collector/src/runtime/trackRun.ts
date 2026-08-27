@@ -1,11 +1,11 @@
-import { CollectorRunStatus, type PrismaClient } from "@aura/db";
+import { CollectorRunStatus, Platform, UniverseState, type PrismaClient } from "@aura/db";
 import {
   collectSpotifyTrackPageObservation,
   type SpotifyTrackPageFetcher,
   type TrackPageCollectionResult,
 } from "../spotify/trackPage";
 
-export type TrackCollectionStore = Pick<PrismaClient, "artist" | "artistIdentity" | "collectorRun" | "observation">;
+export type TrackCollectionStore = Pick<PrismaClient, "artist" | "artistIdentity" | "track" | "trackArtist" | "collectorRun" | "observation">;
 export type TrackPageCollector = (input: Parameters<typeof collectSpotifyTrackPageObservation>[0]) => Promise<TrackPageCollectionResult>;
 
 export interface TrackRunResult {
@@ -20,6 +20,24 @@ export interface TrackRunSummary {
   completed: number;
   failed: number;
   results: TrackRunResult[];
+}
+
+export async function collectableSpotifyTrackIds(db: Pick<PrismaClient, "track">): Promise<string[]> {
+  const tracks = await db.track.findMany({
+    where: {
+      platform: Platform.SPOTIFY,
+      artists: {
+        some: {
+          artist: {
+            universeState: { in: [UniverseState.CANDIDATE, UniverseState.MONITORED] },
+          },
+        },
+      },
+    },
+    select: { externalId: true },
+    orderBy: { discoveredAt: "asc" },
+  });
+  return tracks.map((track) => track.externalId);
 }
 
 export async function runSpotifyTrackCollection({

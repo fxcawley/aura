@@ -5,6 +5,7 @@ export type MetricValueKind = "COUNTER" | "GAUGE";
 export interface RollupObservation {
   subjectType: string;
   subjectId: string;
+  trackId?: string | null;
   metric: string;
   valueNum: bigint | null;
   valueKind: MetricValueKind;
@@ -14,6 +15,7 @@ export interface RollupObservation {
 export interface MetricDailyRollup {
   subjectType: string;
   subjectId: string;
+  trackId: string | null;
   metric: string;
   day: Date;
   value: bigint | null;
@@ -23,6 +25,7 @@ export interface MetricDailyRollup {
   accel: number | null;
   obsCount: number;
   isImputed: boolean;
+  lastObservedAt: Date;
 }
 
 export interface CounterRegressionAnomaly {
@@ -121,6 +124,7 @@ export function rollupMetricDays(observations: RollupObservation[]): RollupResul
       const row: MetricDailyRollup = {
         subjectType: observation.subjectType,
         subjectId: observation.subjectId,
+        trackId: observation.trackId ?? null,
         metric: observation.metric,
         day: entry.day,
         value: observation.valueNum,
@@ -130,6 +134,7 @@ export function rollupMetricDays(observations: RollupObservation[]): RollupResul
         accel: velocity != null && baselineVelocity != null ? velocity - baselineVelocity : null,
         obsCount: entry.obsCount,
         isImputed: regressionPrevious != null,
+        lastObservedAt: observation.observedAt,
       };
       rowsForGroup.push(row);
       if (regressionPrevious != null && observation.valueNum != null) {

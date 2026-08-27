@@ -78,15 +78,28 @@ test("records the selected playlist collection path in CollectorRun", async () =
           name: "Official Playlist",
           owner: "Spotify",
           url: `https://open.spotify.com/playlist/${playlistId}`,
-          tracks: [],
+          tracks: [{
+            id: "persisted-track",
+            name: "Persisted Track",
+            artistNames: ["Persisted Artist"],
+            artists: [{ id: "persisted-artist", name: "Persisted Artist", isPrimary: true }],
+            url: "https://open.spotify.com/track/persisted-track",
+          }],
           collector: "spotify.playlistApi",
         })
       );
       const run = await tx.collectorRun.findFirst({ orderBy: { startedAt: "desc" } });
+      const track = await tx.track.findUnique({
+        where: { platform_externalId: { platform: "SPOTIFY", externalId: "persisted-track" } },
+        include: { artists: true },
+      });
 
       assert.equal(playlist.collector, "spotify.playlistApi");
       assert.equal(run?.collector, "spotify.playlistApi");
       assert.equal(run?.status, CollectorRunStatus.OK);
+      assert.equal(run?.itemsOk, 1);
+      assert.equal(track?.title, "Persisted Track");
+      assert.equal(track?.artists.length, 1);
       throw rollback;
     }),
     rollback

@@ -1,16 +1,18 @@
 import { prisma } from "../apps/web/lib/prisma";
-import { ingestSpotifyPlaylist } from "../apps/web/lib/discovery/ingestSpotifyPlaylist";
+import { collectAndRecordSpotifyPlaylist } from "../services/collector/src/spotify/playlist";
 
 async function main() {
   const input = process.argv[2];
   if (!input) {
-    throw new Error("Usage: npm run discover:spotify -- <Spotify playlist URL>");
+    throw new Error("Usage: pnpm discover:spotify -- <Spotify playlist URL>");
   }
-  const result = await ingestSpotifyPlaylist(input);
-  console.log(`\n${result.playlist}`);
-  console.log(`${result.tracksSeen} tracks checked, ${result.candidatesNew} new candidate appearances.`);
-  console.log(`${result.artistNames.length} artists found:\n`);
-  result.artistNames.forEach((name) => console.log(`- ${name}`));
+  const playlist = await collectAndRecordSpotifyPlaylist(prisma, input);
+  const artistNames = [...new Set(playlist.tracks.flatMap((track) => track.artists.map((artist) => artist.name)))].sort((a, b) => a.localeCompare(b));
+  const persistedTracks = playlist.tracks.filter((track) => track.artists.length).length;
+  console.log(`\n${playlist.name}`);
+  console.log(`${persistedTracks} of ${playlist.tracks.length} tracks stored for daily collection.`);
+  console.log(`${artistNames.length} artists linked:\n`);
+  artistNames.forEach((name) => console.log(`- ${name}`));
 }
 
 main()

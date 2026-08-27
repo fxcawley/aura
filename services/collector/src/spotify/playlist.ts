@@ -1,4 +1,5 @@
 import { CollectorRunStatus, type PrismaClient } from "@aura/db";
+import { persistSpotifyTrack } from "@aura/db/spotifyTrack";
 import {
   extractSpotifyPlaylistId,
   parseSpotifyPlaylistEmbed,
@@ -166,20 +167,33 @@ export async function collectSpotifyPlaylist(
 }
 
 export async function collectAndRecordSpotifyPlaylist(
-  db: Pick<PrismaClient, "collectorRun">,
+  db: Pick<PrismaClient, "artist" | "artistIdentity" | "track" | "trackArtist" | "collectorRun">,
   input: string,
   collect: PlaylistCollector = collectSpotifyPlaylist
 ): Promise<CollectedSpotifyPlaylist> {
   const startedAt = new Date();
   try {
     const playlist = await collect(input);
+    let persisted = 0;
+    for (const track of playlist.tracks) {
+      if (!track.artists.length) continue;
+      await persistSpotifyTrack(db, {
+        id: track.id,
+        title: track.name,
+        artists: track.artists,
+      });
+      persisted += 1;
+    }
+    const skipped = playlist.tracks.length - persisted;
     await db.collectorRun.create({
       data: {
         collector: playlist.collector,
-        status: CollectorRunStatus.OK,
+        status: skipped ? CollectorRunStatus.PARTIAL : CollectorRunStatus.OK,
         startedAt,
         finishedAt: new Date(),
-        itemsOk: playlist.tracks.length,
+        itemsOk: persisted,
+        itemsFail: skipped,
+        error: skipped ? `${skipped} tracks lacked stable Spotify artist IDs.` : null,
       },
     });
     return playlist;

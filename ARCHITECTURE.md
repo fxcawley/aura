@@ -1,234 +1,127 @@
-# Aura — System Architecture
+# Aura architecture
 
-**Read `PLAN.md` first.** It holds the build plan, the decision log, and the
-milestone gates. This document describes *shape*: how the pieces fit, why the
-boundaries sit where they do, and what is deliberately excluded.
+Aura is currently a Spotify-first data product. This document describes the system we are building now, not possible future infrastructure.
 
-This file describes the **target** architecture (the beta). Where today's code
-differs, it is marked ⚠️ **not built yet**. Nothing in this file is aspirational
-hand-waving — if it is not built, it says so.
+## Product flow
 
----
-
-## 1. The one-sentence version
-
-Append-only observations flow in from platform collectors, get rolled up into
-per-day velocity series, get combined into cohort-relative component scores behind
-hard gates, and a hard-capped handful of artists per week cross a dynamic
-threshold into a report.
-
-## 2. Why the system is split the way it is
-
-Three boundaries carry all the design weight.
-
-**Boundary 1 — collectors never run on customer hardware.**
-The beta ships to a third party. If collectors shipped with it, so would bot
-credentials, proxy configuration, and the tastemaker registry — the entire moat,
-handed over in a tarball. So: collectors and the raw graph live in our cloud; the
-customer gets a signed, encrypted, expiring snapshot of *derived* data.
-(`PLAN.md` D3, M7.)
-
-**Boundary 2 — raw data is append-only and derived data is disposable.**
-`Observation` rows are never updated or deleted. Everything else — rollups,
-scores, verdicts — can be recomputed from them and from the raw payload archive.
-This is what lets us change scoring or fix a parser without losing history. The
-predecessor design violated this (a permanent cache plus a `new Date()` timestamp
-at write time), which silently invalidated day-over-day math.
-
-**Boundary 3 — `packages/core` is pure.**
-No `@prisma/client`, no `fetch`, no `fs`. It takes plain objects and returns plain
-objects, enforced by a lint rule. Consequence: scoring and anomaly detection are
-unit-testable and replayable offline, which is the only reason the backtest
-harness can exist.
-
-## 3. Component map
-
-```
-                          OUR CLOUD                      │   CUSTOMER
-                                                         │
-  ┌──────────────┐   leases   ┌──────────────────┐       │
-  │ CollectorAcct│◄───────────│                  │       │
-  │  + proxies   │            │  services/       │       │
-  └──────────────┘            │  collector       │       │
-                              │  (BullMQ+PW)     │       │
-  spotify / tiktok / instagram│                  │       │
-        ▲                     └────────┬─────────┘       │
-        │ HTTP                         │                  │
-        └──────────────────────────────┤ Observation      │
-                                       │ (append-only)    │
-   ┌───────────────┐                   ▼                  │
-   │ raw payload   │◄────────┬──────────────────┐        │
-   │ archive (S3)  │         │   Postgres 16    │        │
-   └───────────────┘         └────────┬─────────┘        │
-                                      │                   │
-                       ┌──────────────┴──────────────┐   │
-                       │ packages/core  (PURE)       │   │
-                       │  rollup → features →        │   │
-                       │  cohorts → score → gates →  │   │
-                       │  threshold → anomaly        │   │
-                       └──────────────┬──────────────┘   │
-                                      │                   │
-                            ┌─────────▼────────┐          │
-                            │  services/hub    │          │
-                            │  report+snapshot │          │
-                            └─────────┬────────┘          │
-                                      │ bundle.age        │
-                                      │ (signed, expiring)│
-                                      └──────────────────►│  ┌──────────────┐
-                                                          │  │ apps/web +   │
-                                                          │  │ local PG     │
-                                                          │  └──────────────┘
+```text
+Spotify playlist
+  -> artists, exact identities, tracks, credits
+  -> daily cumulative playcount observations
+  -> daily deltas and velocity
+  -> artist momentum percentile
+  -> ranked artists in the dashboard
 ```
 
-## 4. The data pipeline, stage by stage
+A feature is not part of the product path until it writes durable data that affects a recommendation.
 
-| Stage | Where | Input → Output |
-|---|---|---|
-| Discover | `services/collector` | Playlists, tastemaker following sweeps → `Artist`, `ArtistIdentity` |
-| Collect | `services/collector` | HTTP/browser → `Observation` (append-only) + raw archive |
-| Roll up | `packages/core/rollup` | `Observation` → `MetricDaily` (value, delta, velocity, accel) |
-| Feature | `packages/core/features` | `MetricDaily` + graph → component raws |
-| Cohort | `packages/core/cohorts` | Population → within-cohort z-scores |
-| Score | `packages/core/scoring` | Components × weights × gates → `CandidateScore` |
-| Select | `packages/core/threshold` | Percentile + evidence + cap → surfaced set |
-| Deliver | `services/hub` | Surfaced set → weekly report, snapshot bundle |
+## Components
 
-Each stage is independently replayable from the stage before it.
+### Web app
 
-## 5. Identity: the constraint everything rests on
+`apps/web` contains the Next.js dashboard. It reads artists, identities, suppressions, evidence, contacts, daily metrics, and scores from Postgres.
 
-```
-ArtistIdentity  @@unique([platform, externalId])
-```
+The web app does not own collection logic.
 
-Artists are joined on `(platform, externalId)` — a Spotify artist ID, an
-Instagram user pk, a TikTok `sec_uid`. **Never on a display name.** Name-keyed
-identity merges homonyms, splits artists who use stylized names, and cannot
-represent an artist who exists on TikTok but not yet on Spotify. `normalizedName`
-exists for human search only and is never a join key.
+### Collector
 
-The Spotify track page already returns real artist IDs; capturing them (`PLAN.md`
-M1.3) is what converts the existing discovery work into a real entity graph.
+`services/collector` contains Spotify network clients and daily processing jobs.
 
-## 6. Counters vs gauges
+- `spotify/playlist.ts` fetches playlist metadata and tracks, preferring the official paginated API.
+- `spotify/trackPage.ts` fetches a public track page and stores a fresh playcount observation.
+- `runtime/trackRun.ts` selects stored tracks and records collection runs.
+- `runtime/rollupJob.ts` writes daily metrics from observations.
+- `runtime/scoreJob.ts` writes the first Spotify momentum score.
 
-Every metric is declared `COUNTER` (monotonic lifetime total) or `GAUGE`
-(point-in-time). The rollup differences counters and takes the last value of
-gauges. Mislabelling one silently corrupts velocity, so the declaration lives in
-one frozen table in `packages/contracts/src/metrics.ts`.
+Collection is sequential. Rate limiting is handled with lower request volume before infrastructure is added.
 
-Spotify's `playcount` is a **lifetime cumulative counter**. There is no daily
-stream number available anywhere. Velocity is a quantity *we* derive by snapshotting
-daily and differencing — which is why there is no usable momentum signal until
-~14 days of history exist, and why the collector must start on day 1.
+### Core
 
-Three rules that are easy to get wrong and expensive to get wrong:
-- A missing prior day yields `delta = null`, **never 0**. Zero is a claim; null is
-  an absence. Conflating them turns every collection gap into a fake plateau.
-- Velocity normalizes by *actual elapsed hours* between observations, not nominal
-  day boundaries. Scrape times drift.
-- A decreasing counter yields `null` plus a `COUNTER_REGRESSION` anomaly, never a
-  negative delta. Spotify revises playcounts, and one negative delta poisons a
-  whole z-score baseline.
+`packages/core` contains pure functions. It does not access Postgres, the filesystem, or the network.
 
-## 7. The differentiator: the tastemaker graph
+The current product path uses:
 
-Competitors track volume. We track *who is paying attention, and whether they
-only just started*.
+- Spotify page parsers
+- UTC date helpers
+- counter rollup logic
 
-The non-obvious design choice: we do **not** enumerate an artist's followers.
-That is expensive, throttled, and hopeless at scale. We enumerate the **following
-list of every account in the `Tastemaker` registry** — an A&R follows ~2,000
-accounts, one cheap paginated sweep. Diffing those sweeps night over night yields:
+Pure functions make the calculations reproducible and easy to test against captured inputs.
 
-- **new** tastemaker follows on an artist (the signal)
-- cumulative tastemaker count (the *lateness penalty* — if 50 A&Rs already follow,
-  we are late, so the score is discounted)
-- unfollows (a negative)
-- first-mover identity and recency
-- **free discovery**: any account a trusted A&R starts following that we have never
-  seen becomes a new candidate
+### Database
 
-This inverts an expensive problem into a cheap one and makes discovery a
-by-product of the signal. Direction of traversal is the whole trick.
+`packages/db` owns the Prisma schema, migrations, and persistence helpers.
 
-Sound usage works the same way: `SoundUsage.creatorId` records *who* posted with
-an artist's audio, so 10,000 posts from zero-follower accounts reads as a bot farm
-(suppression) while 40 posts from 200k-follower creators reads as a hit.
+Postgres is the source of truth. Redis is available locally but is not required by the current sequential collector.
 
-## 8. Scoring shape
+## Data model
 
-Five components, each z-scored **within cohort** (follower bucket × genre family),
-weighted from `data/scoring/v3.yaml`, then multiplied by boolean gates:
+### Artist identity
 
-```
-total = Σ (weight_i × z_i)  ×  Π gates
-gates = notSigned · notAI · notFarmed · notBotAudience · minEvidence · notSuppressed
-```
+`ArtistIdentity` has a unique `(platform, externalId)` constraint. Display names are for people and search; they are never identity keys.
 
-Absolute thresholds are banned. A universe holding both Bad Bunny and a
-900-follower bedroom producer has no meaningful absolute cutoff, which is why the
-predecessor's `views >= 50000` rules had to go.
+### Tracks and credits
 
-Gates are **multiplicative and explained**: a gate at 0 zeroes the total and
-records why. `minEvidence` (≥3 of 5 components have real data) is what stops one
-noisy signal from surfacing an artist on its own.
+`Track` stores a platform track ID. `TrackArtist` joins each track to every credited artist and marks primary credits.
 
-The user-facing knob is a **percentile and a cap**, not a raw score: `sensitivity`
-(default 97th percentile in cohort), `minEvidence`, `maxSurfacedPerWeek`
-(default 15). The cap is the product — an A&R handed 200 names ignores all of them.
+This link is required for scoring: an observation belongs to a track, and a track belongs to one or more artists.
 
-## 9. Suppression: the universe is filtered, never deleted
+### Observations
 
-Persistence constraints ("already reached out", "already signed", "passed",
-"snoozed") are `Suppression` rows with an optional expiry. Eligibility is one SQL
-view, `v_eligible_artist`, used everywhere. Nothing reimplements the predicate,
-and nothing is ever hard-deleted — a passed artist who blows up next year must
-still be in the history.
+`Observation` stores one metric value received during one collector run. Track observations include both the external subject ID and an internal `trackId` foreign key.
 
-## 10. Failure design
+Observations are append-only. Postgres rejects updates and deletes. Corrections happen in derived data, not by rewriting collection history.
 
-The collector is built on the assumption that it will be blocked.
+`observedAt` is captured immediately after the network response arrives. It is not generated later by a database writer or cache reader.
 
-- Parsers throw a typed `ShapeChangedError`, distinct from a per-item failure, so
-  "Spotify changed their frontend" trips a circuit breaker instead of quietly
-  logging 5,000 individual errors.
-- Every raw response body is archived for 30 days, so a broken parser is fixed and
-  *replayed* rather than costing a week of history.
-- Per-collector circuit breaker on rolling block rate; per-account budgets,
-  cooldowns, and challenge detection.
-- Request pacing uses a token bucket with log-normal jitter. Fixed sleep intervals
-  are themselves a detectable fingerprint.
-- Swapping the collection substrate (headless browser → Android device farm) does
-  not touch anything downstream, because everything downstream consumes
-  `Observation` rows and nothing else. That boundary is the contingency plan.
+### Daily metrics
 
-## 11. Deliberate exclusions
+`MetricDaily` is derived and can be rebuilt. For cumulative Spotify playcounts:
 
-Excluded on purpose. Do not add these without a decision recorded in `PLAN.md`.
+- the last observation in a UTC day is the daily value
+- a missing previous day produces a `null` delta
+- a lower counter produces a `null` delta and a regression signal
+- velocity uses the actual elapsed time between observations
 
-| Excluded | Why |
-|---|---|
-| Audio embeddings, SAE, disentanglement, "sounds like" search | `PLAN.md` D9. Our alpha is engagement, not audio. Descopes ~6 weeks. The AI-music filter is metadata heuristics only. |
-| Autonomous AI outreach and call booking | `PLAN.md` M6.3. The system drafts; a human sends. Legal and reputational exposure outweighs the convenience. |
-| ARIMA / Prophet / changepoint libraries | Median/MAD robust z-score plus one-sided CUSUM. Two interpretable detectors beat one unexplainable one. |
-| SQLite | Needs BIGINT, window functions, JSONB, concurrent writers. |
-| Rostr scraping | Paid product, real enforcement, no defensible access story. Buy a seat or do without. |
-| JS obfuscation in the beta container | Costs debuggability, stops nobody who can read a Postgres volume. Protection comes from not shipping the substrate. |
+Each row stores `lastObservedAt` so the calculation can be reproduced.
 
-## 12. Current state vs. target
+### Scores
 
-| Area | Today | Target |
-|---|---|---|
-| DB | SQLite, name-keyed artists | Postgres 16, `(platform, externalId)` |
-| Layout | flat `app/ lib/ scripts/` | pnpm monorepo (`PLAN.md` §4) |
-| Spotify playlists | ✅ works (embed scrape, ~82 tracks/playlist = truncated) | Official API w/ pagination, embed fallback |
-| Copyright text | ✅ extracted at ~99.99% | Same, plus per-album evidence rows |
-| Signing verdict | ⚠️ 62% `REVIEW`; 932/954 "unsigned" from one weak name-match rule; rules live in an unversioned Google Doc | Evidence accumulation, vendored YAML rules, ≥0.90 precision on 300 labels |
-| Stream velocity | ⚠️ **not built.** Lifetime counter scraped to CSV; permanent cache; fabricated timestamps; `DiscoveryTrackSnapshot` has zero writers | `Observation` → `MetricDaily`, correctly timestamped |
-| TikTok / Instagram | ⚠️ **not built.** Manual entry only | Full collectors + tastemaker graph |
-| Tastemaker graph | ⚠️ **not built.** This is the alpha. | `Tastemaker` + `FollowEdge` nightly sweeps |
-| Scoring | ⚠️ absolute thresholds, fixed weights, no cohorts | Cohort-relative, gated, versioned, backtestable |
-| Contacts | ⚠️ empty table | Bio/link-in-bio/website extraction with confidence |
-| Collectors | ⚠️ one static self-identifying UA, no proxies, no breaker, no retries in lib path | Queue, proxy pool, account leasing, circuit breaker, raw archive |
-| Packaging | ⚠️ none | Encrypted, signed, expiring container |
+`CandidateScore` is versioned by artist, day, and score version.
+
+The initial score is `spotify-momentum-v0`:
+
+1. sum daily velocity across an artist's primary tracks
+2. compare that value with all eligible artists that have enough data that day
+3. store the percentile, inputs, and a short explanation
+
+This is intentionally provisional. It gives the team real ranked output while history accumulates. More complex anomaly detection is only useful after enough daily observations exist.
+
+### Suppression
+
+`Suppression` stores reasons an artist should not surface. Rows may expire. Artists and their observations remain in the database so later decisions can be understood.
+
+## Daily run
+
+`pnpm daily` performs four steps in order:
+
+1. select persisted Spotify tracks linked to candidate or monitored artists
+2. collect one fresh track-page observation per track
+3. rebuild affected daily metrics idempotently
+4. write Spotify momentum scores for artists with non-null velocity
+
+A second snapshot on a later UTC day is required before daily velocity can exist.
+
+## Boundaries
+
+- Only `packages/db` owns Prisma.
+- `packages/core` stays pure.
+- Collectors write observations; they do not write invented daily values.
+- Rollups and scores may be rebuilt; observations may not.
+- Platform IDs are preserved at ingestion.
+- Secrets remain outside the repository.
+
+## Deferred systems
+
+Instagram, TikTok, tastemaker graphs, browser account pools, proxy rotation, distributed queues, raw payload storage, outreach automation, and customer packaging are outside the current architecture.
+
+They will be reconsidered after the Spotify path has run reliably and label partners have judged its ranked output useful.

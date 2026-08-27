@@ -1,136 +1,116 @@
 # Aura
 
-Anomaly detection for A&R: find unsigned artists who are breaking out, before the
-rest of the industry notices.
+Aura ranks unsigned artists by recent audience momentum so an A&R team can spend its time on a short list rather than a feed.
 
-Aura maintains a persistent universe of artists, collects cross-platform
-engagement signals daily, and surfaces only the handful that cross a dynamic,
-cohort-relative threshold — delivered as a weekly research report with contact
-information attached.
+The first product version uses Spotify track playcounts. Aura stores a fresh cumulative playcount each day, derives stream velocity, aggregates it to the primary artist, and ranks artists against the monitored population.
 
-## Read this first
+## Project documents
 
-| Doc | What it is |
-|---|---|
-| **`PLAN.md`** | **The authoritative build plan.** Decisions, milestones, gates, open questions. All work items live here and nowhere else. |
-| `ARCHITECTURE.md` | System shape, boundaries, and deliberate exclusions. |
-| `AGENTS.md` | Environment quirks and verification commands. |
-| `CHANGELOG.md` | Release history. |
+- `PLAN.md` is the only build plan and TODO list.
+- `ARCHITECTURE.md` describes the current system and near-term data flow.
+- `AGENTS.md` contains environment and verification notes.
+- `CHANGELOG.md` records shipped changes.
 
-> **There is exactly one TODO list, and it is `PLAN.md`.** Do not add task lists
-> to this file, to `ARCHITECTURE.md`, or to code comments. Competing roadmaps are
-> how the last iteration ended up with two contradictory signed/unsigned
-> classifiers and a dead database table.
+## Current state
 
-## Current state — read before trusting anything
+Implemented:
 
-This repo is a **V1 prototype mid-rewrite**. What actually works today:
+- Postgres 16 and Redis for local development
+- exact artist identities keyed by `(platform, externalId)`
+- stored tracks and primary/featured artist credits
+- Spotify playlist pagination with an embed fallback
+- Spotify track-page parsing and append-only playcount observations
+- daily counter rollup logic with gap and regression handling
+- a Spotify-only momentum score writer
+- artist, suppression, evidence, contact, and score views in the web app
 
-**Works:**
-- Postgres 16 + Redis local environment with a committed Prisma migration and an
-  eligibility view that excludes active suppressions
-- Next.js artist-universe dashboard, artist database, profile pages, discovery
-  queue, contact candidates, signing evidence, and append-only suppressions
-- Exact platform identities keyed by `(platform, externalId)`
-- Copyright (`©`/`℗`) text extraction from Spotify track pages — ~99.99% reliable
+Still to prove in a running environment:
 
-**Does not work / is not built:**
-- **Stream velocity.** Spotify exposes a *lifetime cumulative* playcount, not a
-  daily number. No collector or rollup currently derives velocity from append-only
-  observations.
-- **Derived signing classification.** Evidence can be recorded, but the v2 rules
-  and aggregated verdict are M1.7 work.
-- **TikTok and Instagram collectors.** Not built.
-- **The tastemaker/A&R follower graph** — the actual differentiator. Not started.
-- **Automated contact discovery.** Contact candidates are manual until M3.5.
+- populate the track universe from real playlists
+- collect on consecutive days so velocity is non-null
+- verify the daily rollup and score writers against real observations
+- run unattended for 14 days and review the ranked output with label partners
 
-`ARCHITECTURE.md` §12 has the full current-vs-target table. `PLAN.md` §6 has the
-plan to close each gap.
+TikTok, Instagram, tastemaker graphs, proxy infrastructure, automated outreach, and customer packaging are deliberately deferred. See `PLAN.md`.
 
 ## Setup
 
-Requires Node 20+, Corepack, and Docker Desktop. Configure `DATABASE_URL` from
-`.env.example` before running database commands.
+Requirements: Node 20 or newer, Corepack, and Docker Desktop.
 
 ```bash
+cp .env.example .env
+export NODE_OPTIONS="--use-system-ca"
 corepack pnpm install
 corepack pnpm db:up
 corepack pnpm db:migrate
 corepack pnpm prisma:generate
 corepack pnpm seed
-corepack pnpm dev     # http://localhost:3000
+corepack pnpm dev
 ```
 
-On a corporate network with a self-signed root CA, prefix Node commands with
-`NODE_OPTIONS="--use-system-ca"`. See `AGENTS.md`.
+The web app runs at `http://localhost:3000`.
 
-Spotify credentials go in `.env` (never committed):
+The `NODE_OPTIONS` export is required on the corporate network because Node must use the system certificate store.
 
-```
-SPOTIFY_CLIENT_ID="..."
-SPOTIFY_CLIENT_SECRET="..."
-```
+## Start collecting
 
-Verify with `corepack pnpm test:spotify`. Note that our current dev app is
-**restricted**: `/v1/artists/{id}` returns no `followers`, `popularity`, or
-`genres`, and `top-tracks` returns 403. Diagnosing this is verification task V1 in
-`PLAN.md` §7.
+Set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` in the uncommitted `.env` file. The credentials are used for playlist pagination. Track-page playcounts come from public Spotify pages.
 
-## Commands
+Persist a playlist and its artist/track relationships:
 
 ```bash
-corepack pnpm dev                       # dev server
-corepack pnpm build                     # production build
-corepack pnpm test                      # unit tests
-corepack pnpm db:up                     # start Postgres + Redis
-corepack pnpm db:migrate                # apply committed migrations
-corepack pnpm db:validate               # validate Prisma schema
-corepack pnpm seed                      # add idempotent demo artists
-corepack pnpm backup                    # pg_dump local Postgres to backups/
-corepack pnpm import:csv -- leads.csv   # import artists and Spotify IDs
-
-corepack pnpm discover:spotify -- "<playlist-url>"
-corepack pnpm sync:spotify-playlists
-corepack pnpm research:spotify-playlists
-corepack pnpm research:spotify-streams
+corepack pnpm discover:spotify -- "<playlist URL>"
 ```
 
-⚠️ The two `research:*` commands write CSVs to `archive/`, not to the database,
-and their cache never expires — a second run re-emits stale numbers under a fresh
-timestamp. Do not use them for time-series analysis. `PLAN.md` M1.5 replaces them.
+Collect every eligible stored Spotify track:
 
-CSV import columns:
-`artist_name, spotify_url, tiktok_url, instagram_url, youtube_url, genre, location, status, notes, source`
-
-## Layout
-
-M0 workspace layout:
-
+```bash
+corepack pnpm collect:spotify-tracks
 ```
+
+Run collection, daily rollups, and scoring together:
+
+```bash
+corepack pnpm daily
+```
+
+Collection is sequential by default. Keep it that way until observed rate limits justify a more complicated worker system.
+
+## Common commands
+
+```bash
+corepack pnpm dev
+corepack pnpm build
+corepack pnpm test
+corepack pnpm db:up
+corepack pnpm db:migrate
+corepack pnpm db:validate
+corepack pnpm prisma:generate
+corepack pnpm seed
+corepack pnpm backup
+corepack pnpm import:csv -- leads.csv
+corepack pnpm test:spotify
+```
+
+The `research:*` scripts write archival CSVs and use a permanent cache. They do not populate the product database and must not be used for time-series calculations.
+
+## Repository layout
+
+```text
 apps/web/                 Next.js dashboard
-packages/core/            pure scoring and anomaly functions
-packages/db/              Prisma schema, migrations, generated client boundary
-ops/docker-compose.yml    local Postgres 16 + Redis
-jobs/                     operating scripts
-scripts/                  research and operations scripts
-tests/                    parser, scoring, and anomaly unit tests
-archive/                  one-shot research artifacts (not live data)
+services/collector/       Spotify collection and daily processing
+packages/core/            pure parsers, rollups, and scoring utilities
+packages/db/              Prisma schema, migrations, and persistence helpers
+jobs/                     scheduled entry points
+scripts/                  operator commands and archived research utilities
+ops/                      local Postgres and Redis
 ```
 
-## Scoring
+## Data rules
 
-The prototype scoring function remains in `packages/core/src/scoring.ts`; its
-absolute thresholds are replaced by cohort-relative scoring in `PLAN.md` M5.
-
-## Legal and operational notes
-
-Collection targets publicly accessible data. This still breaches platform ToS, so
-account and IP termination is treated as an engineering reliability problem
-(circuit breakers, account pools, raw payload archive).
-
-Two hard rules, both in `PLAN.md` §9:
-- Bot accounts ship in `PUBLIC_ONLY` mode. Using bot follows to reach content
-  behind a privacy setting requires written founder sign-off and counsel review.
-- No autonomous outreach. The system drafts messages; a human sends them.
-
-Never commit credentials. `.env` is gitignored.
+- Never join artists by display name.
+- Never update or delete an observation.
+- Use the network response time for `observedAt`.
+- Treat missing data as `null`, not zero.
+- Derive daily Spotify streams by differencing cumulative playcounts.
+- Do not commit credentials or production connection strings.

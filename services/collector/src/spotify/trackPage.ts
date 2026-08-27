@@ -4,7 +4,7 @@ import {
   Platform,
   type PrismaClient,
 } from "@aura/db";
-import { persistSpotifyArtistIdentities } from "@aura/db/artistIdentity";
+import { persistSpotifyTrack } from "@aura/db/spotifyTrack";
 import { parseSpotifyTrackPage, type SpotifyTrackPageData } from "@aura/core/parsers/spotifyTrackPage";
 
 export interface SpotifyTrackPageResponse {
@@ -15,7 +15,7 @@ export interface SpotifyTrackPageResponse {
 export type SpotifyTrackPageFetcher = (trackId: string) => Promise<SpotifyTrackPageResponse>;
 
 export interface TrackPageCollectionInput {
-  db: Pick<PrismaClient, "artist" | "artistIdentity" | "observation">;
+  db: Pick<PrismaClient, "artist" | "artistIdentity" | "track" | "trackArtist" | "observation">;
   runId: string;
   trackId: string;
   fetchTrackPage?: SpotifyTrackPageFetcher;
@@ -48,12 +48,18 @@ export async function collectSpotifyTrackPageObservation({
 }: TrackPageCollectionInput): Promise<TrackPageCollectionResult> {
   const response = await fetchTrackPage(trackId);
   const track = parseSpotifyTrackPage(response.html, trackId);
-  await persistSpotifyArtistIdentities(db, track.artists);
+  const persisted = await persistSpotifyTrack(db, {
+    id: track.trackId,
+    title: track.trackName,
+    albumId: track.albumId,
+    artists: track.artists,
+  });
   if (track.cumulativeStreams == null) {
     await db.observation.create({
       data: {
         subjectType: ObservationSubjectType.TRACK,
         subjectId: trackId,
+        trackId: persisted.track.id,
         platform: Platform.SPOTIFY,
         metric: "spotify.track.playcount.unavailable",
         valueFloat: 1,
@@ -69,6 +75,7 @@ export async function collectSpotifyTrackPageObservation({
     data: {
       subjectType: ObservationSubjectType.TRACK,
       subjectId: trackId,
+      trackId: persisted.track.id,
       platform: Platform.SPOTIFY,
       metric: "spotify.track.playcount",
       valueNum: track.cumulativeStreams,

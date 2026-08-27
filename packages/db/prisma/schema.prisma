@@ -157,6 +157,7 @@ model Artist {
   cohortId       String?       // FK Cohort, recomputed weekly
   discoveredAt   DateTime      @default(now())
   identities     ArtistIdentity[]
+  tracks         TrackArtist[]
   accounts       SocialAccount[]
   evidence       SigningEvidence[]
   contacts       ContactCandidate[]
@@ -179,6 +180,31 @@ model ArtistIdentity {
   @@index([artistId])
 }
 
+model Track {
+  id              String        @id @default(cuid())
+  platform        Platform
+  externalId      String
+  title           String?
+  albumExternalId String?
+  discoveredAt    DateTime      @default(now())
+  artists         TrackArtist[]
+  observations    Observation[]
+  dailyMetrics    MetricDaily[]
+
+  @@unique([platform, externalId])
+}
+
+model TrackArtist {
+  trackId   String
+  artistId  String
+  isPrimary Boolean @default(false)
+  track     Track   @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  artist    Artist  @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([trackId, artistId])
+  @@index([artistId])
+}
+
 model Suppression {
   id        String            @id @default(cuid())
   artistId  String
@@ -196,35 +222,43 @@ model Observation {
   id          BigInt                 @id @default(autoincrement())
   subjectType ObservationSubjectType // ARTIST|TRACK|SOCIAL_ACCOUNT|SOUND|POST
   subjectId   String
+  trackId     String?
   platform    Platform
   metric      String                 // see metric vocabulary below
   valueNum    BigInt?
   valueFloat  Float?
   valueKind   MetricValueKind        // COUNTER (monotonic lifetime) | GAUGE (point-in-time)
-  observedAt  DateTime               // D5: time of NETWORK RESPONSE
+  observedAt  DateTime               // time of NETWORK RESPONSE
   runId       String
   rawKey      String?                // object-store key of the raw payload
+  track       Track?                 @relation(fields: [trackId], references: [id])
   run         CollectorRun           @relation(fields: [runId], references: [id])
 
   @@index([subjectType, subjectId, metric, observedAt])
+  @@index([trackId, metric, observedAt])
   @@index([runId])
 }
 
 model MetricDaily {
-  id          BigInt   @id @default(autoincrement())
-  subjectType ObservationSubjectType
-  subjectId   String
-  metric      String
-  day         DateTime // 00:00 UTC
-  value       BigInt?  // last observation in the day
-  delta1d     BigInt?  // COUNTER only; null if prior day missing
-  delta7d     BigInt?
-  velocity    Float?   // delta1d normalised per 24h of actual elapsed
-  accel       Float?   // velocity(d) - mean(velocity(d-7..d-1))
-  obsCount    Int      @default(0)
-  isImputed   Boolean  @default(false)
+  id             BigInt   @id @default(autoincrement())
+  subjectType    ObservationSubjectType
+  subjectId      String
+  trackId        String?
+  metric         String
+  day            DateTime // 00:00 UTC
+  value          BigInt?  // last integer observation in the day
+  valueFloat     Float?
+  delta1d        BigInt?  // COUNTER only; null if prior day missing
+  delta7d        BigInt?
+  velocity       Float?   // delta1d normalised per 24h of actual elapsed
+  accel          Float?   // velocity(d) - mean(velocity(d-7..d-1))
+  obsCount       Int      @default(0)
+  isImputed      Boolean  @default(false)
+  lastObservedAt DateTime?
+  track          Track?   @relation(fields: [trackId], references: [id])
 
   @@unique([subjectType, subjectId, metric, day])
+  @@index([trackId, metric, day])
   @@index([metric, day])
 }
 
@@ -343,7 +377,7 @@ model CandidateScore {
   explanation  Json     // ordered human-readable reason list
   artist       Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
 
-  @@unique([artistId, scoreDate])
+  @@unique([artistId, scoreDate, scoreVersion])
   @@index([scoreDate, total])
 }
 
