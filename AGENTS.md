@@ -1,4 +1,4 @@
-# Agent Notes: Aura A&R Research Tool
+# Agent Notes: AuRa A&R Research Tool
 
 This file captures project-specific commands and environment quirks discovered
 while working on the repo.
@@ -57,3 +57,9 @@ SPOTIFY_CLIENT_ID="..." SPOTIFY_CLIENT_SECRET="..." NODE_OPTIONS="--use-system-c
 - Prisma schema is `prisma/schema.prisma`.
 - `MetricSnapshot` is keyed to `startOfUtcDay()` so re-running the daily job
   upserts instead of duplicating.
+
+## Product branding and UI
+
+- Always spell the product name **AuRa**: uppercase A and R, lowercase u and final a. Apply this to logos, titles, labels, copy, and documentation; never use CSS text transforms that change this casing. Existing technical identifiers and paths need not be renamed.
+- The priority chart keeps artist dashboards inline and sorts by descending score. Do not add artist row numbers, monthly listeners, signing-status controls, tags, or time-in-chart columns. Signing verification belongs in the backend.
+- Chart columns: artist, AuRa score, AuRa score history, 7-day TikTok follower/like velocity, 7-day Spotify top-10 catalog velocity, 7-day Instagram follower velocity, Reach out.
